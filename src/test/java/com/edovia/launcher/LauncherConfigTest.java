@@ -1,0 +1,62 @@
+package com.edovia.launcher;
+
+import com.edovia.core.LauncherBranding;
+import org.junit.jupiter.api.Test;
+
+import java.awt.Color;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class LauncherConfigTest {
+
+    private static LauncherConfig parse(String text) throws IOException {
+        return LauncherConfig.from(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void readsTheStampedConfig() throws IOException {
+        LauncherConfig c = parse("server_id=01M9TN7KDZTTHJ0ZPNT5Z3AF5G\napi_url=https://edovia.com\ntrusted_key=abc=\nfolder=shadow-realm\n");
+
+        assertEquals("01m9tn7kdztthj0zpnt5z3af5g", c.serverId());
+        assertEquals("https://edovia.com", c.apiUrl());
+        assertEquals("shadow-realm", c.folderName());
+        assertEquals("shadow-realm", c.dataFolder().getFileName().toString());
+    }
+
+    @Test
+    void anUnsafeFolderFallsBackToTheServerId() throws IOException {
+        LauncherConfig c = parse("server_id=01m9tn7kdztthj0zpnt5z3af5g\napi_url=https://edovia.com\ntrusted_key=abc=\nfolder=../../evil\n");
+
+        assertEquals("01m9tn7kdztthj0zpnt5z3af5g", c.folderName());
+    }
+
+    @Test
+    void refusesIncompleteConfigs() {
+        assertThrows(IllegalStateException.class, () -> parse("api_url=https://edovia.com\ntrusted_key=abc=\n"));
+        assertThrows(IllegalStateException.class, () -> parse("server_id=01m9tn7kdztthj0zpnt5z3af5g\napi_url=ftp://x\ntrusted_key=abc=\n"));
+        assertThrows(IllegalStateException.class, () -> parse("server_id=01m9tn7kdztthj0zpnt5z3af5g\napi_url=https://edovia.com\n"));
+    }
+
+    @Test
+    void themesFollowTheTemplateAndAccent() {
+        Theme gaming = Theme.of(new LauncherBranding("gaming", "T", null, "#f59e0b", null, null, null, true, true));
+        Theme unknown = Theme.of(new LauncherBranding("neon", "T", null, "red", null, null, null, true, true));
+
+        assertEquals("gaming", gaming.template());
+        assertEquals(new Color(0xf59e0b), gaming.accent());
+        assertEquals(new Color(0x111111), gaming.onAccent());
+        assertEquals("modern_dark", unknown.template());
+        assertEquals(Theme.DEFAULT_ACCENT, unknown.accent());
+        assertEquals(Color.WHITE, unknown.onAccent());
+    }
+
+    @Test
+    void sizesReadNicely() {
+        assertEquals("1 KB", LauncherWindow.size(10));
+        assertEquals("2.0 MB", LauncherWindow.size(2L * 1024 * 1024));
+    }
+}
