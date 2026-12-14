@@ -31,7 +31,10 @@ import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.net.URI;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletableFuture;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -46,10 +49,12 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
+import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import javax.swing.WindowConstants;
 
 /**
@@ -64,6 +69,9 @@ public final class LauncherWindow extends JFrame {
     private final transient EdoviaClient edovia;
     private final transient TrustedKey trustedKey;
     private final transient Images images = new Images();
+    private final transient LocalState state;
+    private final transient Map<String, ClientManifest> ready = new ConcurrentHashMap<>();
+    private boolean offline;
 
     private transient LauncherInfo info;
     private transient Theme theme;
@@ -74,6 +82,15 @@ public final class LauncherWindow extends JFrame {
     private final JLabel statusLine = new JLabel(" ");
     private final JProgressBar progress = new JProgressBar(0, 1000);
     private final JButton play = new JButton("Play");
+    private final JPanel whatsNew = new JPanel(new BorderLayout()) {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public Dimension getMaximumSize() {
+            // Never stretch taller than its text in a BoxLayout.
+            return new Dimension(super.getMaximumSize().width, getPreferredSize().height);
+        }
+    };
     private boolean busy;
 
     /**
@@ -86,6 +103,8 @@ public final class LauncherWindow extends JFrame {
         this.config = config;
         this.edovia = EdoviaClient.builder().baseUrl(config.apiUrl()).build();
         this.trustedKey = TrustedKey.of(config.trustedKey());
+        this.state = new LocalState(config.dataFolder());
+        whatsNew.setOpaque(false);
         setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         setMinimumSize(new Dimension(820, 520));
         setSize(960, 600);
@@ -110,14 +129,24 @@ public final class LauncherWindow extends JFrame {
             return loaded;
         }).whenComplete((loaded, error) -> SwingUtilities.invokeLater(() -> {
             if (error != null) {
-                showMessage("Couldn't reach the server. Check your connection.", this::start);
+                LauncherInfo cached = state.offlineInfo(config.serverId());
+                if (cached == null) {
+                    showMessage("Couldn't reach the server. Check your connection.", this::start);
+                    return;
+                }
+                offline = true;
+                show(cached, null, null);
+                statusLine.setText("You're offline, so updates can't be checked. You can still play.");
                 return;
             }
+            offline = false;
+            state.remember(loaded);
             info = loaded;
             theme = Theme.of(loaded.branding());
             selected = loaded.defaultClient();
             setTitle(loaded.branding().title());
             render();
+            checkForUpdates(selected, false);
         }));
     }
 
@@ -132,9 +161,12 @@ public final class LauncherWindow extends JFrame {
             root.add(sidebar(), BorderLayout.WEST);
             root.add(main(), BorderLayout.CENTER);
         }
-        if (info.status() != null && info.status().maintenance()) {
-            root.add(banner("The server is in maintenance. You may not be able to log in yet."), BorderLayout.NORTH);
+        if (offline) {
+            root.add(banner("Offline: Edovia can't be reached right now.", new Color(0x3f3f46), new Color(0xe4e4e7)), BorderLayout.NORTH);
+        } else if (info.status() != null && info.status().maintenance()) {
+            root.add(banner("The server is in maintenance. You may not be able to log in yet.", new Color(0x92400e), new Color(0xfef3c7)), BorderLayout.NORTH);
         }
+        refreshWhatsNew();
         setContentPane(root);
         refreshPlay();
         revalidate();
@@ -166,7 +198,9 @@ public final class LauncherWindow extends JFrame {
         list.addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting() && list.getSelectedValue() != null) {
                 selected = list.getSelectedValue();
+                refreshWhatsNew();
                 refreshPlay();
+                checkForUpdates(selected, false);
             }
         });
         JScrollPane scroll = new JScrollPane(list);
@@ -205,11 +239,14 @@ public final class LauncherWindow extends JFrame {
         }
         main.add(header, BorderLayout.NORTH);
 
-        if (info.branding().showNews() && !info.news().isEmpty()) {
-            JPanel news = panel(null);
-            news.setLayout(new BoxLayout(news, BoxLayout.Y_AXIS));
-            news.setBorder(BorderFactory.createEmptyBorder(20, 0, 12, 0));
-            for (NewsItem item : info.news()) {
+        JPanel news = panel(null);
+        news.setLayout(new BoxLayout(news, BoxLayout.Y_AXIS));
+        news.setBorder(BorderFactory.createEmptyBorder(20, 0, 12, 0));
+        whatsNew.setAlignmentX(Component.LEFT_ALIGNMENT);
+        news.add(whatsNew);
+        {
+            List<NewsItem> items = info.branding().showNews() ? info.news() : List.of();
+            for (NewsItem item : items) {
                 news.add(newsCard(item));
                 news.add(Box.createVerticalStrut(8));
             }
@@ -230,7 +267,7 @@ public final class LauncherWindow extends JFrame {
         JPanel column = panel(new GridBagLayout());
         JPanel box = panel(null);
         box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
-        box.setPreferredSize(new Dimension(360, 330));
+        box.setPreferredSize(new Dimension(360, 440));
 
         if (logo != null) {
             box.add(centered(new JLabel(new ImageIcon(Images.fit(logo, 260, 80)))));
@@ -256,7 +293,9 @@ public final class LauncherWindow extends JFrame {
             });
             combo.addActionListener(e -> {
                 selected = (LauncherClient) combo.getSelectedItem();
+                refreshWhatsNew();
                 refreshPlay();
+                checkForUpdates(selected, false);
             });
             combo.setMaximumSize(new Dimension(360, 36));
             combo.setBackground(theme.surface());
@@ -280,6 +319,11 @@ public final class LauncherWindow extends JFrame {
         box.add(Box.createVerticalStrut(8));
         statusLine.setForeground(theme.muted());
         box.add(centered(statusLine));
+        box.add(Box.createVerticalStrut(12));
+        whatsNew.setAlignmentX(Component.CENTER_ALIGNMENT);
+        box.add(whatsNew);
+        box.add(Box.createVerticalStrut(8));
+        box.add(centered(settingsLink()));
         if (info.branding().showStatus()) {
             box.add(Box.createVerticalStrut(8));
             JComponent dot = statusDot();
@@ -295,7 +339,10 @@ public final class LauncherWindow extends JFrame {
         JPanel left = panel(new BorderLayout(0, 6));
         styleProgress();
         statusLine.setForeground(theme.muted());
-        left.add(statusLine, BorderLayout.NORTH);
+        JPanel top = panel(new BorderLayout(12, 0));
+        top.add(statusLine, BorderLayout.CENTER);
+        top.add(settingsLink(), BorderLayout.EAST);
+        left.add(top, BorderLayout.NORTH);
         left.add(progress, BorderLayout.SOUTH);
         footer.add(left, BorderLayout.CENTER);
         play.setPreferredSize(new Dimension(gaming() ? 170 : 150, gaming() ? 52 : 44));
@@ -336,10 +383,10 @@ public final class LauncherWindow extends JFrame {
         return label;
     }
 
-    private JComponent banner(String text) {
+    private JComponent banner(String text, Color background, Color foreground) {
         JPanel bar = new JPanel(new FlowLayout(FlowLayout.CENTER));
-        bar.setBackground(new Color(0x92400e));
-        JLabel l = label(text, 12f, Font.BOLD, new Color(0xfef3c7));
+        bar.setBackground(background);
+        JLabel l = label(text, 12f, Font.BOLD, foreground);
         bar.add(l);
         return bar;
     }
@@ -370,7 +417,11 @@ public final class LauncherWindow extends JFrame {
     // ------------------------------------------------------------------ play
 
     private Path folderFor(LauncherClient client) {
-        return config.dataFolder().resolve("clients").resolve(client.id());
+        return folderFor(client.id());
+    }
+
+    private Path folderFor(String clientId) {
+        return config.dataFolder().resolve("clients").resolve(clientId);
     }
 
     private void refreshPlay() {
@@ -384,13 +435,59 @@ public final class LauncherWindow extends JFrame {
             statusLine.setText("This server hasn't published a client yet.");
             return;
         }
-        ClientInstaller installer = new ClientInstaller(folderFor(selected));
-        boolean installed = selected.versionId().equals(installer.installedVersionId());
         play.setEnabled(!busy);
-        play.setText(installed ? "Play" : installer.installedVersionId() == null ? "Install" : "Update");
-        statusLine.setText(installed ? selected.name() + " " + selected.version() + " is ready."
-                : (installer.installedVersionId() == null ? "Download " : "Update to ") + selected.version() + " (" + size(selected.size()) + ")");
-        progress.setValue(installed ? 1000 : 0);
+        play.setText(busy ? "Updating…" : "Play");
+    }
+
+    /**
+     * Brings a client up to date in the background, like the launcher does when it opens: fetch and
+     * verify its manifest, then download what changed.
+     */
+    private void checkForUpdates(LauncherClient client, boolean thenPlay) {
+        if (client == null || offline || busy) {
+            return;
+        }
+        busy = true;
+        refreshPlay();
+        status("Checking for updates…", false);
+        progress.setValue(0);
+        ClientInstaller installer = new ClientInstaller(folderFor(client));
+
+        CompletableFuture.supplyAsync(() -> {
+            ClientManifest manifest = edovia.launcher().manifest(config.serverId(), client.id(), trustedKey);
+            if (!installer.isUpToDate(manifest)) {
+                installer.install(manifest, this::onProgress);
+            }
+            state.remember(manifest);
+            return manifest;
+        }).whenComplete((manifest, error) -> SwingUtilities.invokeLater(() -> {
+            busy = false;
+            refreshPlay();
+            boolean current = client.equals(selected);
+            if (error == null) {
+                ready.put(client.id(), manifest);
+                if (current) {
+                    progress.setValue(1000);
+                    status(client.name() + " " + manifest.version() + " is up to date. Ready to play!", false);
+                }
+                if (thenPlay && current) {
+                    launch(manifest);
+                }
+                return;
+            }
+            Throwable cause = error.getCause() != null ? error.getCause() : error;
+            if (!current) {
+                return;
+            }
+            progress.setValue(0);
+            if (cause instanceof EdoviaManifestException) {
+                status("A file failed its security check, so it wasn't installed. Try again later.", true);
+            } else if (installer.installedVersionId() != null) {
+                status("Couldn't check for updates. Ready to play anyway.", false);
+            } else {
+                status("Couldn't download the game: " + cause.getMessage(), true);
+            }
+        }));
     }
 
     private void playSelected() {
@@ -398,16 +495,25 @@ public final class LauncherWindow extends JFrame {
         if (client == null || busy) {
             return;
         }
+        ClientManifest manifest = ready.get(client.id());
+        if (manifest == null && new ClientInstaller(folderFor(client)).installedVersionId() != null) {
+            // Installed before, but this run couldn't check for updates: start what's there.
+            manifest = state.offlineManifest(config.serverId(), client.id());
+        }
+        if (manifest == null) {
+            checkForUpdates(client, true);
+            return;
+        }
+        launch(manifest);
+    }
+
+    private void launch(ClientManifest manifest) {
         busy = true;
         play.setEnabled(false);
-        statusLine.setText("Checking " + client.name() + "…");
+        status("Starting " + manifest.name() + "…", false);
+        ClientInstaller installer = new ClientInstaller(folderFor(manifest.clientId()));
+
         CompletableFuture.runAsync(() -> {
-            ClientManifest manifest = edovia.launcher().manifest(config.serverId(), client.id(), trustedKey);
-            ClientInstaller installer = new ClientInstaller(folderFor(client));
-            if (!installer.isUpToDate(manifest)) {
-                installer.install(manifest, this::onProgress);
-            }
-            SwingUtilities.invokeLater(() -> statusLine.setText("Starting " + client.name() + "…"));
             try {
                 installer.launch(manifest);
             } catch (java.io.IOException e) {
@@ -415,33 +521,91 @@ public final class LauncherWindow extends JFrame {
             }
         }).whenComplete((ok, error) -> SwingUtilities.invokeLater(() -> {
             busy = false;
-            if (error == null) {
-                // The client is running: get out of the way.
-                setState(JFrame.ICONIFIED);
-                refreshPlay();
-                statusLine.setText(client.name() + " is running.");
+            refreshPlay();
+            if (error != null) {
+                Throwable cause = error.getCause() != null ? error.getCause() : error;
+                status("Couldn't start the game: " + cause.getMessage(), true);
                 return;
             }
-            Throwable cause = error.getCause() != null ? error.getCause() : error;
-            refreshPlay();
-            statusLine.setText(cause instanceof EdoviaManifestException
-                    ? "A file failed its security check, so nothing was installed. Try again later."
-                    : "Couldn't start: " + cause.getMessage());
-            statusLine.setForeground(new Color(0xf87171));
+            afterLaunch();
         }));
+    }
+
+    /** Closes (with a countdown), minimizes or stays, as the player chose in Settings. */
+    private void afterLaunch() {
+        switch (state.afterLaunch()) {
+            case KEEP:
+                status("The game is running.", false);
+                break;
+            case MINIMIZE:
+                status("The game is running.", false);
+                setState(JFrame.ICONIFIED);
+                break;
+            default:
+                int[] left = {5};
+                status("The game is running. Closing in " + left[0] + "…", false);
+                Timer timer = new Timer(1000, null);
+                timer.addActionListener(e -> {
+                    left[0]--;
+                    if (left[0] <= 0) {
+                        timer.stop();
+                        dispose();
+                        System.exit(0);
+                    }
+                    status("The game is running. Closing in " + left[0] + "…", false);
+                });
+                timer.start();
+        }
+    }
+
+    private JComponent settingsLink() {
+        JButton settings = new JButton("Settings");
+        settings.setBorderPainted(false);
+        settings.setContentAreaFilled(false);
+        settings.setFocusPainted(false);
+        settings.setForeground(theme.muted());
+        settings.setFont(settings.getFont().deriveFont(Font.PLAIN, 12f));
+        settings.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        settings.addActionListener(e -> {
+            Object choice = JOptionPane.showInputDialog(this, "When the game starts:", "Settings",
+                    JOptionPane.PLAIN_MESSAGE, null, LocalState.AfterLaunch.values(), state.afterLaunch());
+            if (choice instanceof LocalState.AfterLaunch) {
+                state.setAfterLaunch((LocalState.AfterLaunch) choice);
+            }
+        });
+        return settings;
+    }
+
+    /** Shows the selected client's release notes, if it has any. */
+    private void refreshWhatsNew() {
+        whatsNew.removeAll();
+        if (selected != null && selected.notes() != null && !selected.notes().isBlank()) {
+            JPanel card = new Rounded(Theme.mix(theme.accent(), theme.surface(), 0.82), 10);
+            card.setLayout(new BorderLayout(0, 4));
+            card.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
+            card.add(label("What's new in " + selected.version(), 13f, Font.BOLD, theme.text()), BorderLayout.NORTH);
+            String notes = escape(selected.notes().strip()).replace("\n", "<br>");
+            card.add(label("<html>" + notes + "</html>", 12f, Font.PLAIN, theme.muted()), BorderLayout.CENTER);
+            whatsNew.add(card, BorderLayout.CENTER);
+            whatsNew.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
+        }
+        whatsNew.revalidate();
+        whatsNew.repaint();
+    }
+
+    private void status(String text, boolean error) {
+        statusLine.setText(text);
+        statusLine.setForeground(error ? new Color(0xf87171) : theme.muted());
     }
 
     private void onProgress(InstallProgress p) {
         SwingUtilities.invokeLater(() -> {
             progress.setValue((int) Math.round(p.fraction() * 1000));
-            statusLine.setForeground(theme.muted());
-            if (p.currentFile() != null) {
-                statusLine.setText((p.downloading() ? "Downloading " : "Checking ") + p.currentFile()
-                        + "  ·  " + size(p.doneBytes()) + " of " + size(p.totalBytes()));
+            if (p.currentFile() != null && p.downloading()) {
+                status("Downloading update  ·  " + size(p.doneBytes()) + " of " + size(p.totalBytes()), false);
             }
         });
     }
-
     // ------------------------------------------------------------------ helpers
 
     private boolean gaming() {
