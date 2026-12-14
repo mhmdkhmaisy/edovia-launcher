@@ -102,7 +102,7 @@ final class Updater {
     CompletableFuture<Void> launch(ClientManifest manifest) {
         return CompletableFuture.runAsync(() -> {
             try {
-                new ClientInstaller(folder(manifest.clientId())).launch(manifest);
+                new ClientInstaller(folder(manifest.clientId())).javaHome(config.clientJavaHome()).launch(manifest);
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }

@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
+### Added
+- Windows installer: a per-server `Setup.exe` with the server's name and icon, Start menu and desktop shortcuts and an uninstaller, built by the new `windows-installer` workflow. It bundles a Java for the launcher and the Java the owner picked for the game (8, 11, 17, 21 or 25), so players don't install Java. Unsigned for now; `packaging/windows/sign.ps1` is the signing hook.
+- `client_java` in the launcher settings: a bundled Java home, relative to the settings file, that the game starts with.
+
+### Changed
+- Settings given with `-Dedovia.config` are read relative to that file.
+- Requires edovia-java-core 0.5.0.
+
 ## [0.3.0] - 2026-12-15
 
 Needs Edovia 0.17 or later for the website themes; with an older Edovia it picks the closest theme.
