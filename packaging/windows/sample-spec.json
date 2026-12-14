@@ -1,0 +1,13 @@
+{
+  "build_id": "test",
+  "server_id": "01m9vajxmwa0a6xjy3gxk8cfqv",
+  "app_name": "Sample Realm",
+  "publisher": "Sample Realm",
+  "version": "1.0.0",
+  "java_version": 17,
+  "accent": "#be123c",
+  "icon_url": null,
+  "website_url": "https://example.com",
+  "launcher_jar_url": null,
+  "properties": "server_id=01m9vajxmwa0a6xjy3gxk8cfqv\napi_url=https://example.com\ntrusted_key=sample\nfolder=sample-realm\n"
+}

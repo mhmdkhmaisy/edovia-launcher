@@ -2,20 +2,24 @@ package com.edovia.launcher;
 
 import com.edovia.core.LauncherBranding;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.awt.Color;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LauncherConfigTest {
 
     private static LauncherConfig parse(String text) throws IOException {
-        return LauncherConfig.from(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
+        return LauncherConfig.from(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)), null);
     }
 
     @Test
@@ -40,6 +44,20 @@ class LauncherConfigTest {
         assertThrows(IllegalStateException.class, () -> parse("api_url=https://edovia.com\ntrusted_key=abc=\n"));
         assertThrows(IllegalStateException.class, () -> parse("server_id=01m9tn7kdztthj0zpnt5z3af5g\napi_url=ftp://x\ntrusted_key=abc=\n"));
         assertThrows(IllegalStateException.class, () -> parse("server_id=01m9tn7kdztthj0zpnt5z3af5g\napi_url=https://edovia.com\n"));
+    }
+
+    @Test
+    void aBundledGameJavaIsFoundBesideTheSettings(@TempDir Path dir) throws IOException {
+        Files.createDirectories(dir.resolve("java").resolve("bin"));
+        Files.createDirectories(dir.resolve("app"));
+        String text = "server_id=01m9tn7kdztthj0zpnt5z3af5g\napi_url=https://edovia.com\ntrusted_key=abc=\nclient_java=../java\n";
+
+        LauncherConfig found = LauncherConfig.from(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)), dir.resolve("app"));
+        LauncherConfig missing = LauncherConfig.from(new ByteArrayInputStream(text.replace("../java", "../nope").getBytes(StandardCharsets.UTF_8)), dir.resolve("app"));
+
+        assertEquals(dir.resolve("java"), found.clientJavaHome());
+        assertNull(missing.clientJavaHome());
+        assertNull(parse(text).clientJavaHome());
     }
 
     @Test

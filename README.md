@@ -31,6 +31,26 @@ There are two layouts:
 
 The launcher always opens as a small splash in the look it last saw, then becomes the full window or carries on as the compact one. Both match the preview on the dashboard.
 
+## Windows installer
+
+Each server can also get a Windows installer, `<Server> Setup.exe`. It installs the launcher for the current user (no admin rights) with Start menu and desktop shortcuts and an uninstaller. It brings two Javas, so players install nothing: a small one for the launcher, and the one the server owner picked for the game (Java 8, 11, 17, 21 or 25, Eclipse Temurin). The game's files stay in the player's data folder when it's uninstalled.
+
+Edovia builds it outside the web host:
+
+1. An owner clicks **Build installer** on the dashboard. Edovia starts the `windows-installer` workflow here through the GitHub API with the build's ID.
+2. The workflow runs `packaging/windows/run-build.ps1`. It fetches the build's spec (public values only: the server ID, name, accent, icon and the settings file) and the launcher jar from Edovia, downloads the game's Java, and runs `build.ps1`: jlink, jpackage (an app image), the icon, then Inno Setup.
+3. It uploads `Setup.exe` back to Edovia, which offers it on the dashboard and the website's Play page.
+
+Setup: the repository variable `EDOVIA_URL` and the secret `EDOVIA_BUILDER_SECRET` (the same value as in Edovia's `.env`). To try the packaging without Edovia, run the workflow by hand with the build ID `test`; it keeps a sample installer as a run artifact.
+
+Installers aren't code-signed yet, so Windows SmartScreen warns on first run. `packaging/windows/sign.ps1` is where signing plugs in: set `EDOVIA_SIGN=1` and fill in the signtool command.
+
+To build one locally (Windows, JDK 17+, Inno Setup 6):
+
+```powershell
+.\packaging\windowsuild.ps1 -Spec packaging\windows\sample-spec.json -LauncherJar target\edovia-launcher.jar -ClientJre <a Java home> -Out out
+```
+
 ## Development
 
 Java 17 or newer.

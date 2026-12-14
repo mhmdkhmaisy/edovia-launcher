@@ -1,0 +1,63 @@
+name: windows-installer
+
+# Builds one server's Windows installer. Edovia starts this run when an owner clicks
+# "Build Windows installer", then the run fetches the build's spec, packages the launcher
+# with its own Java and the Java the owner picked for the game, and uploads Setup.exe
+# back to Edovia. Everything in a spec is public (server ID, name, URLs, public key).
+#
+# Setup: the repository variable EDOVIA_URL (Edovia's address) and the secret
+# EDOVIA_BUILDER_SECRET (the same value as in Edovia's .env). For a dry run without
+# Edovia, start it by hand with build_id "test": it builds a sample installer and keeps
+# it as a run artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: The build's ID from Edovia, or "test"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ inputs.build_id }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Build for Edovia
+        if: inputs.build_id != 'test'
+        shell: pwsh
+        env:
+          EDOVIA_BUILDER_SECRET: ${{ secrets.EDOVIA_BUILDER_SECRET }}
+          EDOVIA_URL: ${{ vars.EDOVIA_URL }}
+          BUILD_ID: ${{ inputs.build_id }}
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/run-build.ps1 -Api $env:EDOVIA_URL -BuildId $env:BUILD_ID
+
+      - name: Sample build
+        if: inputs.build_id == 'test'
+        shell: pwsh
+        run: |
+          ./mvnw -B -q package -DskipTests
+          $zip = "jre17.zip"
+          Invoke-WebRequest "https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jre/hotspot/normal/eclipse?project=jdk" -OutFile $zip
+          Expand-Archive $zip jre-unzip
+          $jre = (Get-ChildItem jre-unzip -Directory | Select-Object -First 1).FullName
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging/windows/build.ps1 -Spec packaging/windows/sample-spec.json -LauncherJar target/edovia-launcher.jar -ClientJre $jre -Out out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.build_id == 'test'
+        with:
+          name: sample-installer
+          path: out/*.exe
+          retention-days: 3

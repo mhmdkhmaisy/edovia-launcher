@@ -15,14 +15,18 @@ import java.util.regex.Pattern;
  * the launcher jar. It holds only public values: the server's public ID, the Edovia address and
  * the public key manifests are signed with. Never a secret.
  *
- * <p>For development, {@code -Dedovia.config=path/to/file.properties} overrides it.
+ * <p>{@code -Dedovia.config=path/to/file.properties} overrides it. The Windows installer uses that
+ * to point at the file beside the app, which can also name a bundled Java for the game with
+ * {@code client_java}: a Java home folder, relative to the file.
  *
  * @param serverId the server's public ID
  * @param apiUrl the Edovia site, such as {@code https://edovia.com}
  * @param trustedKey base64 of the Ed25519 public key that signs manifests
  * @param folderName the folder under the player's data folder, such as {@code shadow-realm}
+ * @param clientJavaHome the Java to start the game with, or {@code null} for the one the launcher
+ *     runs on
  */
-public record LauncherConfig(String serverId, String apiUrl, String trustedKey, String folderName) {
+public record LauncherConfig(String serverId, String apiUrl, String trustedKey, String folderName, Path clientJavaHome) {
 
     /** Where Edovia puts the config inside the jar. */
     public static final String RESOURCE = "edovia-launcher.properties";
@@ -40,22 +44,23 @@ public record LauncherConfig(String serverId, String apiUrl, String trustedKey, 
         String override = System.getProperty("edovia.config");
         try {
             if (override != null) {
-                try (InputStream in = Files.newInputStream(Path.of(override))) {
-                    return from(in);
+                Path file = Path.of(override).toAbsolutePath();
+                try (InputStream in = Files.newInputStream(file)) {
+                    return from(in, file.getParent());
                 }
             }
             try (InputStream in = LauncherConfig.class.getClassLoader().getResourceAsStream(RESOURCE)) {
                 if (in == null) {
                     throw new IllegalStateException("This launcher wasn't set up for a server. Download it from your server's website.");
                 }
-                return from(in);
+                return from(in, null);
             }
         } catch (IOException e) {
             throw new IllegalStateException("Couldn't read the launcher settings: " + e.getMessage(), e);
         }
     }
 
-    static LauncherConfig from(InputStream in) throws IOException {
+    static LauncherConfig from(InputStream in, Path base) throws IOException {
         Properties p = new Properties();
         p.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         String serverId = p.getProperty("server_id", "").trim().toLowerCase(Locale.ROOT);
@@ -75,7 +80,16 @@ public record LauncherConfig(String serverId, String apiUrl, String trustedKey, 
         if (!FOLDER.matcher(folder).matches()) {
             folder = serverId;
         }
-        return new LauncherConfig(serverId, apiUrl, key, folder);
+        return new LauncherConfig(serverId, apiUrl, key, folder, javaHome(p.getProperty("client_java", "").trim(), base));
+    }
+
+    /** A bundled Java home that exists, or {@code null}. */
+    private static Path javaHome(String value, Path base) {
+        if (value.isEmpty() || base == null) {
+            return null;
+        }
+        Path home = base.resolve(value).normalize();
+        return Files.isDirectory(home.resolve("bin")) ? home : null;
     }
 
     /**
