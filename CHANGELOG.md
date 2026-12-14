@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
+### Added
+- Updates on open: the launcher checks the selected client when it starts (and when another client is picked), and downloads what changed in the background. Play is then instant. If the check fails but the client is installed, it says so and lets you play anyway.
+- "What's new in v…" shows the version's notes from the dashboard.
+- Offline play: the launcher remembers the server's look and how to start each client it installed and verified (`launcher.properties` in the data folder). When Edovia can't be reached, it shows an Offline banner and still starts installed clients.
+- After the game starts the launcher closes with a 5-second countdown, minimizes, or stays open, chosen under Settings.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added

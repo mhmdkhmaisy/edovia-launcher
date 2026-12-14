@@ -6,7 +6,7 @@
 
     <groupId>com.edovia</groupId>
     <artifactId>edovia-launcher</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
     <name>Edovia Launcher</name>
     <description>The game launcher for servers on Edovia: installs, updates and starts their clients.</description>
 

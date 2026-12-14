@@ -14,6 +14,8 @@ To run your own Edovia, download `edovia-launcher.jar` from [Releases](https://g
 4. It downloads only the files that changed, and checks each one's size and hash before moving it into place. A broken or tampered download is never installed.
 5. It starts the client with the Java it runs on, plus the owner's allowed options (`-Xmx`, `-Xms`, `-D…`).
 
+Updates happen on their own: the launcher checks the selected client as it opens, downloads what changed and shows the version's notes. When Edovia can't be reached it still starts clients it installed before. After the game starts it closes with a short countdown, or minimizes or stays open, as the player picks in Settings.
+
 Clients are installed under `%APPDATA%\Edovia\<server>` on Windows, `~/Library/Application Support/Edovia/<server>` on macOS, and `~/.local/share/edovia/<server>` on Linux.
 
 The checks and the installer live in [edovia-java-core](https://github.com/mhmdkhmaisy/edovia-java-core) (`launcher()`, `TrustedKey`, `ClientInstaller`), so a custom launcher can use them too.
