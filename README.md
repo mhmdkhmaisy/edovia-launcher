@@ -10,19 +10,26 @@ To run your own Edovia, download `edovia-launcher.jar` from [Releases](https://g
 
 1. Edovia writes `edovia-launcher.properties` into the server's copy of the jar. It holds only public values: the server's public ID, the Edovia address, and the public key that Edovia signs client manifests with. A launcher never contains a server's API key or any other secret.
 2. The launcher reads the server's look, clients and news from the public API (`GET /api/v1/servers/{id}/launcher`).
-3. When a player presses Install, Update or Play, the launcher fetches the client's manifest. That is the list of files with their sizes and SHA-256 hashes, signed with Ed25519. The launcher checks the signature against the built-in key, and refuses the manifest if it's for another server or client, or if any path would leave the client folder.
+3. When a client needs installing or updating, the launcher fetches the client's manifest. That is the list of files with their sizes and SHA-256 hashes, signed with Ed25519. The launcher checks the signature against the built-in key, and refuses the manifest if it's for another server or client, or if any path would leave the client folder.
 4. It downloads only the files that changed, and checks each one's size and hash before moving it into place. A broken or tampered download is never installed.
 5. It starts the client with the Java it runs on, plus the owner's allowed options (`-Xmx`, `-Xms`, `-D…`).
 
-Updates happen on their own: the launcher checks the selected client as it opens, downloads what changed and shows the version's notes. When Edovia can't be reached it still starts clients it installed before. After the game starts it closes with a short countdown, or minimizes or stays open, as the player picks in Settings.
+Updates happen on their own: the launcher checks the selected client as it opens, downloads what changed and shows the version's notes. When Edovia can't be reached it still starts clients it installed before. Next to Play now, players can tick Auto-launch (start the game as soon as it's up to date) and Auto-close (close the launcher 3 seconds after the game starts). Settings also has Repair game files and Open game folder.
 
 Clients are installed under `%APPDATA%\Edovia\<server>` on Windows, `~/Library/Application Support/Edovia/<server>` on macOS, and `~/.local/share/edovia/<server>` on Linux.
 
 The checks and the installer live in [edovia-java-core](https://github.com/mhmdkhmaisy/edovia-java-core) (`launcher()`, `TrustedKey`, `ClientInstaller`), so a custom launcher can use them too.
 
-## Templates
+## Styles and layouts
 
-`modern_dark` (client list on the left, news on the right), `minimal` (one centred column), and `gaming` (bold title, accent gradient or background image). They match the preview on the Edovia dashboard's Launcher, Look tab.
+The launcher draws the server's website theme, so the launcher and the website look like one product: **Nightfall** (dark, with a glow in the accent colour), **Arena** (sharp, uppercase, slanted Play button) or **Daybreak** (light, round and soft). Owners can pick another theme on the dashboard's Launcher, Look tab; the colour, logo and background also come from the website unless they're set there.
+
+There are two layouts:
+
+- **Full**: its own window frame, games on the left, a banner with the server's status, What's new and news, and Play now with the Auto-launch and Auto-close boxes.
+- **Compact**: a small splash with no buttons. It checks for updates, downloads them and starts the game by itself, then closes. Buttons only appear if something goes wrong (Try again, Close).
+
+The launcher always opens as a small splash in the look it last saw, then becomes the full window or carries on as the compact one. Both match the preview on the dashboard.
 
 ## Development
 

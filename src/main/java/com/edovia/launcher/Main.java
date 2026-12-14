@@ -34,7 +34,7 @@ public final class Main {
                 System.exit(1);
                 return;
             }
-            LauncherWindow window = new LauncherWindow(config);
+            SplashWindow window = new SplashWindow(config);
             window.setVisible(true);
             window.start();
         });

@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,9 +27,10 @@ class LocalStateTest {
     void remembersEnoughToPlayOffline() {
         LocalState state = new LocalState(dir);
         assertNull(state.offlineInfo(SERVER));
+        assertNull(state.cachedBranding());
 
         state.remember(new LauncherInfo(SERVER, "Realm", null, null, null,
-                new LauncherBranding("gaming", "Realm", "Tagline", "#ff0055", null, null, null, true, true),
+                new LauncherBranding("compact", "arena", "Realm", "Tagline", "#ff0055", null, null, null, true, true),
                 List.of(new LauncherClient("a", "Main", null, true, "1.0", "v1", "notes", Instant.now(), 10),
                         new LauncherClient("b", "Beta", null, false, "2.0", "v2", null, Instant.now(), 10)),
                 List.of()));
@@ -40,7 +42,8 @@ class LocalStateTest {
 
         LocalState reloaded = new LocalState(dir);
         LauncherInfo offline = reloaded.offlineInfo(SERVER);
-        assertEquals("gaming", offline.branding().template());
+        assertEquals("arena", offline.branding().theme());
+        assertTrue(offline.branding().compact());
         assertEquals("Realm", offline.branding().title());
         assertEquals(1, offline.clients().size());
         assertEquals("a", offline.defaultClient().id());
@@ -53,12 +56,16 @@ class LocalStateTest {
     }
 
     @Test
-    void afterLaunchDefaultsToCloseAndIsSaved() {
+    void autoLaunchIsOffAndAutoCloseIsOnByDefault() {
         LocalState state = new LocalState(dir);
-        assertEquals(LocalState.AfterLaunch.CLOSE, state.afterLaunch());
+        assertFalse(state.autoLaunch());
+        assertTrue(state.autoClose());
 
-        state.setAfterLaunch(LocalState.AfterLaunch.MINIMIZE);
+        state.setAutoLaunch(true);
+        state.setAutoClose(false);
 
-        assertEquals(LocalState.AfterLaunch.MINIMIZE, new LocalState(dir).afterLaunch());
+        LocalState reloaded = new LocalState(dir);
+        assertTrue(reloaded.autoLaunch());
+        assertFalse(reloaded.autoClose());
     }
 }
