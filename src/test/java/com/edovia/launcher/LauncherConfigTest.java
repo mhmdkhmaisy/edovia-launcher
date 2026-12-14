@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LauncherConfigTest {
 
@@ -42,16 +43,22 @@ class LauncherConfigTest {
     }
 
     @Test
-    void themesFollowTheTemplateAndAccent() {
-        Theme gaming = Theme.of(new LauncherBranding("gaming", "T", null, "#f59e0b", null, null, null, true, true));
-        Theme unknown = Theme.of(new LauncherBranding("neon", "T", null, "red", null, null, null, true, true));
+    void themesFollowTheWebsiteThemeAndAccent() {
+        Theme arena = Theme.of(new LauncherBranding("full", "arena", "T", null, "#f59e0b", null, null, null, true, true));
+        Theme daybreak = Theme.of(new LauncherBranding("compact", "daybreak", "T", null, "#2563eb", null, null, null, true, true));
+        Theme unknown = Theme.of(new LauncherBranding("full", "neon", "T", null, "red", null, null, null, true, true));
+        Theme older = Theme.of(new LauncherBranding("gaming", null, "T", null, null, null, null, null, true, true));
 
-        assertEquals("gaming", gaming.template());
-        assertEquals(new Color(0xf59e0b), gaming.accent());
-        assertEquals(new Color(0x111111), gaming.onAccent());
-        assertEquals("modern_dark", unknown.template());
+        assertEquals("arena", arena.key());
+        assertEquals(Theme.ButtonShape.SLANTED, arena.button());
+        assertEquals(new Color(0xf59e0b), arena.accent());
+        assertEquals(new Color(0x18181b), arena.onAccent());
+        assertEquals("daybreak", daybreak.key());
+        assertTrue(daybreak.light());
+        assertEquals("nightfall", unknown.key());
         assertEquals(Theme.DEFAULT_ACCENT, unknown.accent());
         assertEquals(Color.WHITE, unknown.onAccent());
+        assertEquals("arena", older.key());
     }
 
     @Test

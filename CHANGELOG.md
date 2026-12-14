@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
+Needs Edovia 0.17 or later for the website themes; with an older Edovia it picks the closest theme.
+
+### Added
+- The launcher uses the server's website theme: Nightfall, Arena or Daybreak, tinted with the server's colour, so it looks like the website.
+- New design: its own window frame with settings, minimize and close; game cards that say Install, Update or Ready; a banner with the server's status; What's new and news cards; a slim progress bar; and a Play now button shaped like the website's.
+- Auto-launch and Auto-close boxes next to Play now. A new Settings panel has both, plus Repair game files and Open game folder.
+- Compact layout: a small splash with no buttons that checks for updates, downloads them and starts the game by itself, like a classic game launcher. It works offline too.
+- Every launch opens with a small splash in the server's last-seen look while Edovia is asked for the latest.
+
+### Changed
+- Auto-close replaces the 0.2.0 "after the game starts" choice. Closing now has a 3-second countdown; untick Auto-close during it to keep the launcher open.
+- Requires edovia-java-core 0.4.0.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

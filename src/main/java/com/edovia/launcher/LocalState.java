@@ -26,24 +26,6 @@ import java.util.Properties;
  */
 final class LocalState {
 
-    /** What to do once the game has started. */
-    enum AfterLaunch {
-        CLOSE("Close the launcher"),
-        MINIMIZE("Minimize the launcher"),
-        KEEP("Keep the launcher open");
-
-        final String label;
-
-        AfterLaunch(String label) {
-            this.label = label;
-        }
-
-        @Override
-        public String toString() {
-            return label;
-        }
-    }
-
     private final Path file;
     private final Properties props = new Properties();
 
@@ -58,16 +40,25 @@ final class LocalState {
         }
     }
 
-    AfterLaunch afterLaunch() {
-        try {
-            return AfterLaunch.valueOf(props.getProperty("after_launch", "CLOSE"));
-        } catch (IllegalArgumentException e) {
-            return AfterLaunch.CLOSE;
-        }
+    /** Whether to start the game by itself once it's up to date. Off by default. */
+    boolean autoLaunch() {
+        return Boolean.parseBoolean(props.getProperty("auto_launch", "false"));
     }
 
-    void setAfterLaunch(AfterLaunch value) {
-        props.setProperty("after_launch", value.name());
+    void setAutoLaunch(boolean value) {
+        props.setProperty("auto_launch", String.valueOf(value));
+        save();
+    }
+
+    /** Whether to close the launcher once the game has started. On by default. */
+    boolean autoClose() {
+        String legacy = props.getProperty("after_launch");
+        return Boolean.parseBoolean(props.getProperty("auto_close", legacy == null ? "true" : String.valueOf("CLOSE".equals(legacy))));
+    }
+
+    void setAutoClose(boolean value) {
+        props.setProperty("auto_close", String.valueOf(value));
+        props.remove("after_launch");
         save();
     }
 
@@ -75,6 +66,7 @@ final class LocalState {
     void remember(LauncherInfo info) {
         LauncherBranding b = info.branding();
         put("branding.template", b.template());
+        put("branding.theme", b.theme());
         put("branding.title", b.title());
         put("branding.tagline", b.tagline());
         put("branding.accent", b.accent());
@@ -119,10 +111,22 @@ final class LocalState {
         if (clients.isEmpty()) {
             return null;
         }
-        String title = props.getProperty("branding.title", "Launcher");
-        LauncherBranding branding = new LauncherBranding(props.getProperty("branding.template", "modern_dark"), title,
-                props.getProperty("branding.tagline"), props.getProperty("branding.accent"), null, null, null, false, false);
-        return new LauncherInfo(serverId, title, null, null, null, branding, clients, List.of());
+        LauncherBranding branding = cachedBranding();
+        return new LauncherInfo(serverId, branding.title(), null, null, null, branding, clients, List.of());
+    }
+
+    /**
+     * The look last seen, so the launcher can open in the server's style before Edovia answers.
+     *
+     * @return the branding, or {@code null} on the first run
+     */
+    LauncherBranding cachedBranding() {
+        if (props.getProperty("branding.title") == null) {
+            return null;
+        }
+        return new LauncherBranding(props.getProperty("branding.template", "full"), props.getProperty("branding.theme", "nightfall"),
+                props.getProperty("branding.title"), props.getProperty("branding.tagline"), props.getProperty("branding.accent"),
+                null, null, null, false, false);
     }
 
     /**
