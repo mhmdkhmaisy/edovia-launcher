@@ -6,7 +6,7 @@
     Reads a build spec (JSON, from Edovia), then:
       1. downloads the launcher jar and writes the server's settings beside it;
       2. makes a small Java runtime for the launcher with jlink;
-      3. makes the app icon from the server's icon, or a letter in its accent colour;
+      3. makes the app icon from the server's icon, or the Edovia crest if it has none;
       4. packages the app with jpackage (an app image, so no WiX is needed);
       5. copies in the Java the owner picked for the game, under java\;
       6. signs the exe if signing is set up (see sign.ps1);
@@ -88,37 +88,23 @@ function New-Bitmap([System.Drawing.Image] $source, [int] $size) {
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.InterpolationMode = 'HighQualityBicubic'
     $g.SmoothingMode = 'AntiAlias'
-    $g.TextRenderingHint = 'AntiAliasGridFit'
-    if ($source) {
-        $g.DrawImage($source, 0, 0, $size, $size)
-    } else {
-        $accent = if ($build.accent -match '^#[0-9a-fA-F]{6}$') { [System.Drawing.ColorTranslator]::FromHtml($build.accent) } else { [System.Drawing.Color]::FromArgb(139, 92, 246) }
-        $lum = (0.2126 * $accent.R + 0.7152 * $accent.G + 0.0722 * $accent.B) / 255
-        $fg = if ($lum -gt 0.6) { [System.Drawing.Color]::FromArgb(24, 24, 27) } else { [System.Drawing.Color]::White }
-        $r = [Math]::Max(2, [int]($size * 0.22))
-        $path = New-Object System.Drawing.Drawing2D.GraphicsPath
-        $path.AddArc(0, 0, $r * 2, $r * 2, 180, 90); $path.AddArc($size - $r * 2 - 1, 0, $r * 2, $r * 2, 270, 90)
-        $path.AddArc($size - $r * 2 - 1, $size - $r * 2 - 1, $r * 2, $r * 2, 0, 90); $path.AddArc(0, $size - $r * 2 - 1, $r * 2, $r * 2, 90, 90)
-        $path.CloseFigure()
-        $g.FillPath((New-Object System.Drawing.SolidBrush $accent), $path)
-        $letter = $appName.Substring(0, 1).ToUpper()
-        $font = New-Object System.Drawing.Font 'Segoe UI', ([float]($size * 0.56)), ([System.Drawing.FontStyle]::Bold), ([System.Drawing.GraphicsUnit]::Pixel)
-        $format = New-Object System.Drawing.StringFormat
-        $format.Alignment = 'Center'; $format.LineAlignment = 'Center'
-        $g.DrawString($letter, $font, (New-Object System.Drawing.SolidBrush $fg), (New-Object System.Drawing.RectangleF 0, ([float]($size * 0.03)), $size, $size), $format)
-    }
+    $g.DrawImage($source, 0, 0, $size, $size)
     $g.Dispose()
     return $bmp
 }
 
+# The server's icon, or the Edovia crest when it has none or it can't be read.
 $source = $null
 if ($build.icon_url) {
     try {
         Invoke-WebRequest -Uri $build.icon_url -OutFile "$work\icon.png" -UseBasicParsing
         $source = [System.Drawing.Image]::FromFile("$work\icon.png")
     } catch {
-        Write-Warning "Couldn't use the server's icon, using a letter instead: $_"
+        Write-Warning "Couldn't use the server's icon, using the Edovia icon instead: $_"
     }
+}
+if (-not $source) {
+    $source = [System.Drawing.Image]::FromFile((Join-Path $PSScriptRoot 'edovia-icon.png'))
 }
 
 # An .ico with PNG frames, which Windows Vista and later read.
@@ -143,7 +129,7 @@ for ($i = 0; $i -lt $sizes.Count; $i++) {
 foreach ($f in $frames) { $w.Write($f) }
 $w.Flush()
 [IO.File]::WriteAllBytes("$work\app.ico", $ico.ToArray())
-if ($source) { $source.Dispose() }
+$source.Dispose()
 
 # 4. The app ----------------------------------------------------------------------------------
 Write-Host "App image"

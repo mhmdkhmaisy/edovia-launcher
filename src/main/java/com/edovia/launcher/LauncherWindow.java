@@ -96,6 +96,7 @@ public final class LauncherWindow extends JFrame {
         this.updater = updater;
         this.state = updater.state();
         whatsNew.setOpaque(false);
+        setIconImages(Images.edoviaIcons());
         setUndecorated(true);
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setSize(1060, 660);

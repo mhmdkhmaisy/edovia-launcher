@@ -10,6 +10,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.imageio.ImageIO;
@@ -57,6 +59,33 @@ final class Images {
             Thread.currentThread().interrupt();
             return null;
         }
+    }
+
+    private static final int[] EDOVIA_ICON_SIZES = {16, 20, 24, 32, 48, 64, 128, 256};
+    private static List<Image> edoviaIcons;
+
+    /**
+     * The Edovia crest in several sizes, for the window and taskbar until the server's own icon or
+     * logo has loaded, or when it has none.
+     */
+    static synchronized List<Image> edoviaIcons() {
+        if (edoviaIcons == null) {
+            List<Image> icons = new ArrayList<>();
+            for (int size : EDOVIA_ICON_SIZES) {
+                try (InputStream in = Images.class.getResourceAsStream("icons/edovia-" + size + ".png")) {
+                    if (in != null) {
+                        BufferedImage image = ImageIO.read(in);
+                        if (image != null) {
+                            icons.add(image);
+                        }
+                    }
+                } catch (IOException e) {
+                    // A missing size only means Java scales another one.
+                }
+            }
+            edoviaIcons = List.copyOf(icons);
+        }
+        return edoviaIcons;
     }
 
     /** Scales to fit inside the box, keeping the aspect ratio. */

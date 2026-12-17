@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+- The launcher's window and taskbar show the new Edovia crest while the server's look loads, and whenever the server has no icon or logo of its own (before, it was Java's default icon).
+- Windows installers of servers without an icon use the Edovia crest in place of a letter in the accent colour.
+- The README shows the Edovia crest and links to edovia.app.
+
 ## [0.4.0] - 2026-12-15
 
 ### Added

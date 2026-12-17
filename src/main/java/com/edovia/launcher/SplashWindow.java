@@ -68,6 +68,7 @@ public final class SplashWindow extends JFrame {
         title = look.title();
         tagline = look.tagline();
         setTitle(title);
+        setIconImages(Images.edoviaIcons());
         setUndecorated(true);
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setSize(WIDTH, HEIGHT);
