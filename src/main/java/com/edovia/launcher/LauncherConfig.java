@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  * {@code client_java}: a Java home folder, relative to the file.
  *
  * @param serverId the server's public ID
- * @param apiUrl the Edovia site, such as {@code https://edovia.com}
+ * @param apiUrl the Edovia site, such as {@code https://edovia.app}
  * @param trustedKey base64 of the Ed25519 public key that signs manifests
  * @param folderName the folder under the player's data folder, such as {@code shadow-realm}
  * @param clientJavaHome the Java to start the game with, or {@code null} for the one the launcher

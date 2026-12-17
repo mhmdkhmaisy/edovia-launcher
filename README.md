@@ -1,6 +1,8 @@
+<p align="center"><img src=".github/edovia-icon.png" width="96" height="96" alt="Edovia"></p>
+
 # Edovia Launcher
 
-The game launcher for servers on [Edovia](https://edovia.com). It shows the server's news and status in the look its owner picked, then installs, updates and starts the game client.
+The game launcher for servers on [Edovia](https://edovia.app). It shows the server's news and status in the look its owner picked, then installs, updates and starts the game client.
 
 Server owners don't build this themselves. Edovia gives each server its own copy from the dashboard, ready to share with players.
 
