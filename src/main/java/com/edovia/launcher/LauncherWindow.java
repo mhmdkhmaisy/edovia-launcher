@@ -72,6 +72,7 @@ public final class LauncherWindow extends JFrame {
     private transient BufferedImage background;
     private transient BufferedImage icon;
     private transient LauncherClient selected;
+    private transient LaunchNotice notice;
     private boolean offline;
     private boolean busy;
     private boolean autoLaunchPending;
@@ -116,6 +117,7 @@ public final class LauncherWindow extends JFrame {
         logo = loaded.logo();
         background = loaded.background();
         icon = loaded.icon() != null ? loaded.icon() : loaded.logo();
+        notice = loaded.notice();
         offline = offlineMode;
         autoLaunchPending = !offline && state.autoLaunch();
         selected = info.defaultClient();
@@ -297,6 +299,13 @@ public final class LauncherWindow extends JFrame {
 
         JPanel feed = Ui.clear(null);
         feed.setLayout(new BoxLayout(feed, BoxLayout.Y_AXIS));
+        if (notice != null) {
+            JComponent card = Ui.noticeCard(theme, notice.text(), 500);
+            card.setAlignmentX(Component.LEFT_ALIGNMENT);
+            card.setMaximumSize(new Dimension(Integer.MAX_VALUE, card.getPreferredSize().height));
+            feed.add(card);
+            feed.add(Box.createVerticalStrut(16));
+        }
         whatsNew.setAlignmentX(Component.LEFT_ALIGNMENT);
         feed.add(whatsNew);
 
@@ -530,6 +539,13 @@ public final class LauncherWindow extends JFrame {
     private void launch(ClientManifest manifest) {
         busy = true;
         play.setEnabled(false);
+        LaunchNotice.countDown(notice, left -> {
+            play.setText("Starting in " + left);
+            status("Starting in " + left + " s", false);
+        }, () -> start(manifest));
+    }
+
+    private void start(ClientManifest manifest) {
         play.setText("Starting");
         status("Starting " + manifest.name() + "…", false);
 
@@ -682,7 +698,7 @@ public final class LauncherWindow extends JFrame {
         return String.format(Locale.ROOT, "%.2f GB", bytes / (1024.0 * 1024 * 1024));
     }
 
-    private static String escapeHtml(String text) {
+    static String escapeHtml(String text) {
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 

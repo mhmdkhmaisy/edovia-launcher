@@ -47,6 +47,7 @@ public final class SplashWindow extends JFrame {
     private transient BufferedImage background;
     private String title;
     private String tagline;
+    private transient LaunchNotice notice;
 
     private final JLabel statusLine = new JLabel(" ");
     private transient Ui.Progress progress;
@@ -97,7 +98,7 @@ public final class SplashWindow extends JFrame {
             } else if (cached.branding().compact()) {
                 playOffline(cached, "You're offline. Starting your installed game…");
             } else {
-                openFull(new Updater.Loaded(cached, null, null, null), true);
+                openFull(Updater.Loaded.offline(cached), true);
             }
         }));
     }
@@ -122,6 +123,7 @@ public final class SplashWindow extends JFrame {
         tagline = b.tagline();
         logo = loaded.logo();
         background = loaded.background();
+        notice = loaded.notice();
         setTitle(title);
         if (loaded.icon() != null || loaded.logo() != null) {
             setIconImage(loaded.icon() != null ? loaded.icon() : loaded.logo());
@@ -160,7 +162,7 @@ public final class SplashWindow extends JFrame {
     }
 
     private void playOffline(LauncherInfo info, String message) {
-        restyle(new Updater.Loaded(info, null, null, null));
+        restyle(Updater.Loaded.offline(info));
         LauncherClient client = info.defaultClient();
         ClientManifest installed = client == null ? null : updater.offline(client.id());
         if (installed == null) {
@@ -173,6 +175,10 @@ public final class SplashWindow extends JFrame {
     }
 
     private void play(ClientManifest manifest) {
+        LaunchNotice.countDown(notice, left -> status("Starting in " + left + " s"), () -> launch(manifest));
+    }
+
+    private void launch(ClientManifest manifest) {
         status("Starting " + manifest.name() + "…");
         updater.launch(manifest).whenComplete((ok, error) -> SwingUtilities.invokeLater(() -> {
             if (error != null) {
@@ -278,7 +284,14 @@ public final class SplashWindow extends JFrame {
         line.add(statusLine, BorderLayout.CENTER);
         JLabel version = Ui.label(theme.heading("v" + Main.version()).toLowerCase(Locale.ROOT), theme.body(11f, Font.PLAIN), textOnArt(true));
         line.add(version, BorderLayout.EAST);
-        bottom.add(line, BorderLayout.NORTH);
+        if (notice == null) {
+            bottom.add(line, BorderLayout.NORTH);
+        } else {
+            JPanel lines = Ui.clear(new BorderLayout(0, 12));
+            lines.add(Ui.noticeCard(theme, notice.text(), 290), BorderLayout.NORTH);
+            lines.add(line, BorderLayout.SOUTH);
+            bottom.add(lines, BorderLayout.NORTH);
+        }
         progress.setPreferredSize(new Dimension(100, 5));
         bottom.add(progress, BorderLayout.SOUTH);
         root.add(bottom, BorderLayout.SOUTH);

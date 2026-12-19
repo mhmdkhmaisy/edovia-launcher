@@ -46,18 +46,25 @@ final class Updater {
         return config.dataFolder();
     }
 
-    /** What {@link #load()} returns: the info and its images. */
+    /** What {@link #load()} returns: the info, its images and a note to show before the game starts, if any. */
     record Loaded(LauncherInfo info, java.awt.image.BufferedImage logo, java.awt.image.BufferedImage background,
-                  java.awt.image.BufferedImage icon) {
+                  java.awt.image.BufferedImage icon, LaunchNotice notice) {
+
+        /** Remembered info, for when Edovia can't be reached. */
+        static Loaded offline(LauncherInfo info) {
+            return new Loaded(info, null, null, null, null);
+        }
     }
 
     /** Loads the server's launcher info and images, and remembers them for offline use. */
     CompletableFuture<Loaded> load() {
+        CompletableFuture<LaunchNotice> notice = Edition.windowsInstaller() ? LaunchNotice.fetch(config)
+                : CompletableFuture.completedFuture(null);
         return CompletableFuture.supplyAsync(() -> {
             LauncherInfo info = edovia.launcher().info(config.serverId());
             state.remember(info);
             return new Loaded(info, images.load(info.branding().logoUrl()), images.load(info.branding().backgroundUrl()),
-                    images.load(info.branding().iconUrl()));
+                    images.load(info.branding().iconUrl()), notice.join());
         });
     }
 
