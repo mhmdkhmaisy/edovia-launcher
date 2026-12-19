@@ -2,6 +2,7 @@ package com.edovia.launcher;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Path;
 import java.util.Properties;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
@@ -19,6 +20,9 @@ public final class Main {
      * @param args ignored
      */
     public static void main(String[] args) {
+        if (!SelfUpdate.handedOver() && runUpdated(args)) {
+            return;
+        }
         System.setProperty("awt.useSystemAAFontSettings", "on");
         SwingUtilities.invokeLater(() -> {
             try {
@@ -37,7 +41,19 @@ public final class Main {
             SplashWindow window = new SplashWindow(config);
             window.setVisible(true);
             window.start();
+            SelfUpdate.of(config).opened();
         });
+    }
+
+    /** Hands over to a newer launcher downloaded before, if there is one that works. */
+    private static boolean runUpdated(String[] args) {
+        try {
+            SelfUpdate update = SelfUpdate.of(LauncherConfig.load());
+            Path jar = update.next();
+            return jar != null && update.handOver(jar, args);
+        } catch (IllegalStateException e) {
+            return false; // No valid settings: the normal start explains that.
+        }
     }
 
     /**

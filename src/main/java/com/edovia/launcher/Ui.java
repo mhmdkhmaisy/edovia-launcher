@@ -47,6 +47,17 @@ final class Ui {
         return l;
     }
 
+    /** A note for the player: an amber card with wrapped text. */
+    static JPanel noticeCard(Theme theme, String text, int textWidth) {
+        Color amber = new Color(0xf59e0b);
+        Card card = new Card(theme, Theme.mix(amber, theme.light() ? Color.WHITE : theme.surface(), 0.86));
+        card.setLayout(new java.awt.BorderLayout());
+        card.setBorder(BorderFactory.createEmptyBorder(11, 15, 12, 15));
+        card.add(label("<html><div style='width:" + textWidth + "px'>" + LauncherWindow.escapeHtml(text) + "</div></html>",
+                theme.body(12.5f, Font.PLAIN), theme.text()), java.awt.BorderLayout.CENTER);
+        return card;
+    }
+
     static JPanel clear(java.awt.LayoutManager layout) {
         JPanel p = layout == null ? new JPanel() : new JPanel(layout);
         p.setOpaque(false);

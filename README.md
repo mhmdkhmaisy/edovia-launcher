@@ -20,6 +20,8 @@ Updates happen on their own: the launcher checks the selected client as it opens
 
 Clients are installed under `%APPDATA%\Edovia\<server>` on Windows, `~/Library/Application Support/Edovia/<server>` on macOS, and `~/.local/share/edovia/<server>` on Linux.
 
+The launcher updates itself the same way. Edovia serves the launcher it has installed as a client with the reserved ID `00000000000000000000000000`, with the same signed manifest. A newer version is downloaded in the background into `launcher/<version>` in the folder above, and the installed launcher hands over to it on the next start. The installed jar or app is never replaced, so it's what runs if an update doesn't work, and the server's settings always come from it. Edovia can also go back to an older version, but never to one older than what the player installed.
+
 The checks and the installer live in [edovia-java-core](https://github.com/mhmdkhmaisy/edovia-java-core) (`launcher()`, `TrustedKey`, `ClientInstaller`), so a custom launcher can use them too.
 
 ## Styles and layouts
@@ -36,6 +38,8 @@ The launcher always opens as a small splash in the look it last saw, then become
 ## Windows installer
 
 Each server can also get a Windows installer, `<Server> Setup.exe`. It installs the launcher for the current user (no admin rights) with Start menu and desktop shortcuts and an uninstaller. It brings two Javas, so players install nothing: a small one for the launcher, and the one the server owner picked for the game (Java 8, 11, 17, 21 or 25, Eclipse Temurin). The game's files stay in the player's data folder when it's uninstalled.
+
+If the server's plan stops including the Windows installer, launchers installed from it keep working: they show a note saying why and wait a few seconds before starting the game. They know they came from an installer by `-Dedovia.edition=windows`, which `build.ps1` sets. The plain jar is never delayed.
 
 Edovia builds it outside the web host:
 

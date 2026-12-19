@@ -139,6 +139,7 @@ Write-Host "App image"
     --runtime-image "$work\runtime" --icon "$work\app.ico" `
     --java-options '-Dedovia.config=$APPDIR\edovia-launcher.properties' `
     --java-options '-Dsun.java2d.uiScale.enabled=true' `
+    --java-options '-Dedovia.edition=windows' `
     --dest "$work\image"
 if ($LASTEXITCODE -ne 0) { throw "jpackage failed" }
 $image = "$work\image\$appName"

@@ -13,6 +13,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
 /**
@@ -26,6 +29,7 @@ final class Updater {
     private final TrustedKey trustedKey;
     private final LocalState state;
     private final Images images = new Images();
+    private CompletableFuture<Void> selfUpdate;
 
     Updater(LauncherConfig config, LocalState state) {
         this.config = config;
@@ -46,18 +50,52 @@ final class Updater {
         return config.dataFolder();
     }
 
-    /** What {@link #load()} returns: the info and its images. */
+    /** What {@link #load()} returns: the info, its images and a note to show before the game starts, if any. */
     record Loaded(LauncherInfo info, java.awt.image.BufferedImage logo, java.awt.image.BufferedImage background,
-                  java.awt.image.BufferedImage icon) {
+                  java.awt.image.BufferedImage icon, LaunchNotice notice) {
+
+        /** Remembered info, for when Edovia can't be reached. */
+        static Loaded offline(LauncherInfo info) {
+            return new Loaded(info, null, null, null, null);
+        }
+    }
+
+    /** Looks for a newer launcher in the background, once per run. It's used from the next start. */
+    private synchronized void updateLauncher() {
+        if (selfUpdate == null) {
+            selfUpdate = CompletableFuture.runAsync(() -> SelfUpdate.of(config)
+                    .download(() -> edovia.launcher().manifest(config.serverId(), SelfUpdate.CLIENT_ID, trustedKey)));
+        }
+    }
+
+    /** Ends the launcher, after giving a launcher update that's still downloading a moment to finish. */
+    void exit() {
+        CompletableFuture<Void> update;
+        synchronized (this) {
+            update = selfUpdate;
+        }
+        new Thread(() -> {
+            try {
+                if (update != null) {
+                    update.get(20, TimeUnit.SECONDS);
+                }
+            } catch (InterruptedException | ExecutionException | TimeoutException e) {
+                // The next start tries again.
+            }
+            System.exit(0);
+        }, "exit").start();
     }
 
     /** Loads the server's launcher info and images, and remembers them for offline use. */
     CompletableFuture<Loaded> load() {
+        updateLauncher();
+        CompletableFuture<LaunchNotice> notice = Edition.windowsInstaller() ? LaunchNotice.fetch(config)
+                : CompletableFuture.completedFuture(null);
         return CompletableFuture.supplyAsync(() -> {
             LauncherInfo info = edovia.launcher().info(config.serverId());
             state.remember(info);
             return new Loaded(info, images.load(info.branding().logoUrl()), images.load(info.branding().backgroundUrl()),
-                    images.load(info.branding().iconUrl()));
+                    images.load(info.branding().iconUrl()), notice.join());
         });
     }
 
