@@ -6,9 +6,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [0.6.0] - 2026-12-19
 
-The note needs Edovia 0.60 or later; with an older Edovia nothing changes.
+The note needs Edovia 0.60 or later. Self-updating needs an Edovia that serves its launcher as client `00000000000000000000000000`. With an older Edovia nothing changes.
 
 ### Added
+- The launcher keeps itself up to date. It downloads the version Edovia offers in the background, checked like a game (signed manifest, trusted key, SHA-256), and uses it from the next start. Works for the plain jar and the Windows installer. The installed copy and the server's settings are never changed: if an update can't be opened, the installed launcher runs, and after three failed tries that version is skipped.
 - The launcher from a Windows installer asks Edovia for a note (`GET /servers/{id}/launcher?edition=windows`, `data.notice`). When there is one, both layouts show it and count down (at most 60 seconds) before the game starts. Updates and downloads aren't held up, and it never waits offline. Edovia sends one when the server's plan no longer includes the Windows launcher. The plain jar never asks.
 - Windows installers start the launcher with `-Dedovia.edition=windows`.
 

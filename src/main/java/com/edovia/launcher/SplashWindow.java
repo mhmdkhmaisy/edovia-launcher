@@ -188,7 +188,7 @@ public final class SplashWindow extends JFrame {
             status("Have fun!");
             Timer close = new Timer(1200, e -> {
                 dispose();
-                System.exit(0);
+                updater.exit();
             });
             close.setRepeats(false);
             close.start();

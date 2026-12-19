@@ -20,6 +20,8 @@ Updates happen on their own: the launcher checks the selected client as it opens
 
 Clients are installed under `%APPDATA%\Edovia\<server>` on Windows, `~/Library/Application Support/Edovia/<server>` on macOS, and `~/.local/share/edovia/<server>` on Linux.
 
+The launcher updates itself the same way. Edovia serves the launcher it has installed as a client with the reserved ID `00000000000000000000000000`, with the same signed manifest. A newer version is downloaded in the background into `launcher/<version>` in the folder above, and the installed launcher hands over to it on the next start. The installed jar or app is never replaced, so it's what runs if an update doesn't work, and the server's settings always come from it. Edovia can also go back to an older version, but never to one older than what the player installed.
+
 The checks and the installer live in [edovia-java-core](https://github.com/mhmdkhmaisy/edovia-java-core) (`launcher()`, `TrustedKey`, `ClientInstaller`), so a custom launcher can use them too.
 
 ## Styles and layouts

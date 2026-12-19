@@ -13,6 +13,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
 /**
@@ -26,6 +29,7 @@ final class Updater {
     private final TrustedKey trustedKey;
     private final LocalState state;
     private final Images images = new Images();
+    private CompletableFuture<Void> selfUpdate;
 
     Updater(LauncherConfig config, LocalState state) {
         this.config = config;
@@ -56,8 +60,35 @@ final class Updater {
         }
     }
 
+    /** Looks for a newer launcher in the background, once per run. It's used from the next start. */
+    private synchronized void updateLauncher() {
+        if (selfUpdate == null) {
+            selfUpdate = CompletableFuture.runAsync(() -> SelfUpdate.of(config)
+                    .download(() -> edovia.launcher().manifest(config.serverId(), SelfUpdate.CLIENT_ID, trustedKey)));
+        }
+    }
+
+    /** Ends the launcher, after giving a launcher update that's still downloading a moment to finish. */
+    void exit() {
+        CompletableFuture<Void> update;
+        synchronized (this) {
+            update = selfUpdate;
+        }
+        new Thread(() -> {
+            try {
+                if (update != null) {
+                    update.get(20, TimeUnit.SECONDS);
+                }
+            } catch (InterruptedException | ExecutionException | TimeoutException e) {
+                // The next start tries again.
+            }
+            System.exit(0);
+        }, "exit").start();
+    }
+
     /** Loads the server's launcher info and images, and remembers them for offline use. */
     CompletableFuture<Loaded> load() {
+        updateLauncher();
         CompletableFuture<LaunchNotice> notice = Edition.windowsInstaller() ? LaunchNotice.fetch(config)
                 : CompletableFuture.completedFuture(null);
         return CompletableFuture.supplyAsync(() -> {

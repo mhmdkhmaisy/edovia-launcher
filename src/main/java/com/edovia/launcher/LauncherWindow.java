@@ -571,7 +571,7 @@ public final class LauncherWindow extends JFrame {
                 } else if (left[0] <= 0) {
                     timer.stop();
                     dispose();
-                    System.exit(0);
+                    updater.exit();
                 } else {
                     status("The game is running. Closing in " + left[0] + "…", false);
                 }
