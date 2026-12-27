@@ -28,9 +28,13 @@ class LaunchNoticeTest {
         return "{\"data\":{\"server\":{\"id\":\"x\"},\"notice\":" + notice + "}}";
     }
 
+    private static LaunchNotice note(String json) {
+        return Extras.parse(json).notice();
+    }
+
     @Test
     void readsTheNote() {
-        LaunchNotice n = LaunchNotice.parse(body("{\"text\":\" Starts more slowly. \",\"delay_seconds\":10}"));
+        LaunchNotice n = note(body("{\"text\":\" Starts more slowly. \",\"delay_seconds\":10}"));
 
         assertEquals("Starts more slowly.", n.text());
         assertEquals(10, n.delaySeconds());
@@ -38,20 +42,20 @@ class LaunchNoticeTest {
 
     @Test
     void noNoteOrAnOlderEdoviaMeansNoWait() {
-        assertNull(LaunchNotice.parse(body("null")));
-        assertNull(LaunchNotice.parse("{\"data\":{\"server\":{}}}"));
-        assertNull(LaunchNotice.parse(body("{\"text\":\"  \",\"delay_seconds\":10}")));
-        assertNull(LaunchNotice.parse(body("\"hello\"")));
-        assertNull(LaunchNotice.parse("<html>502</html>"));
-        assertNull(LaunchNotice.parse(""));
+        assertNull(note(body("null")));
+        assertNull(note("{\"data\":{\"server\":{}}}"));
+        assertNull(note(body("{\"text\":\"  \",\"delay_seconds\":10}")));
+        assertNull(note(body("\"hello\"")));
+        assertNull(note("<html>502</html>"));
+        assertNull(note(""));
     }
 
     @Test
     void theWaitStaysBetweenZeroAndAMinute() {
-        assertEquals(60, LaunchNotice.parse(body("{\"text\":\"a\",\"delay_seconds\":99999999999}")).delaySeconds());
-        assertEquals(0, LaunchNotice.parse(body("{\"text\":\"a\",\"delay_seconds\":-5}")).delaySeconds());
-        assertEquals(0, LaunchNotice.parse(body("{\"text\":\"a\",\"delay_seconds\":\"10\"}")).delaySeconds());
-        assertEquals(0, LaunchNotice.parse(body("{\"text\":\"a\"}")).delaySeconds());
+        assertEquals(60, note(body("{\"text\":\"a\",\"delay_seconds\":99999999999}")).delaySeconds());
+        assertEquals(0, note(body("{\"text\":\"a\",\"delay_seconds\":-5}")).delaySeconds());
+        assertEquals(0, note(body("{\"text\":\"a\",\"delay_seconds\":\"10\"}")).delaySeconds());
+        assertEquals(0, note(body("{\"text\":\"a\"}")).delaySeconds());
         assertEquals(300, new LaunchNotice("x".repeat(1000), 1).text().length());
     }
 
@@ -69,12 +73,15 @@ class LaunchNoticeTest {
         server.start();
         LauncherConfig config = new LauncherConfig(SERVER, "http://127.0.0.1:" + server.getAddress().getPort() + "/", "k", "f", null);
         try {
-            assertEquals(new LaunchNotice("Hi", 3), LaunchNotice.fetch(config).join());
+            assertEquals(new LaunchNotice("Hi", 3), Extras.fetch(config, true).join().notice());
             assertEquals("/api/v1/servers/" + SERVER + "/launcher?edition=windows", asked.get());
+
+            Extras.fetch(config, false).join();
+            assertEquals("/api/v1/servers/" + SERVER + "/launcher", asked.get());
         } finally {
             server.stop(0);
         }
-        assertNull(LaunchNotice.fetch(config).join());
+        assertEquals(Extras.NONE, Extras.fetch(config, true).join());
     }
 
     @Test

@@ -1,13 +1,11 @@
 package com.edovia.launcher;
 
-import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
-import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Insets;
@@ -35,16 +33,89 @@ final class Ui {
     static Graphics2D smooth(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB);
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g2.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
         g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
         return g2;
     }
 
+    /** A label with plain text, shown as it is even if it looks like HTML. */
     static JLabel label(String text, Font font, Color color) {
-        JLabel l = new JLabel(text);
-        l.setFont(font);
+        JLabel l = new Text(text);
+        l.setFont(Theme.covering(font, text));
         l.setForeground(color);
         return l;
+    }
+
+    /** How wide a text is, the same at every display scale. */
+    static int width(Font font, String text) {
+        return text == null || text.isEmpty() ? 0 : (int) Math.ceil(font.getStringBounds(text, METRICS).getWidth());
+    }
+
+    private static final java.awt.font.FontRenderContext METRICS = new java.awt.font.FontRenderContext(null, true, true);
+
+    /**
+     * One line of plain text, ending in "…" when it doesn't fit. Swing's own label measures whole
+     * pixels, so on a scaled display its text can be cut off or sit off centre.
+     */
+    private static final class Text extends JLabel {
+        private static final long serialVersionUID = 1L;
+
+        Text(String text) {
+            // A server's text is never read as HTML.
+            putClientProperty("html.disable", Boolean.TRUE);
+            setText(text);
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            Insets in = getInsets();
+            FontMetrics fm = getFontMetrics(getFont());
+            return new Dimension(width(getFont(), getText()) + in.left + in.right + 1, fm.getHeight() + in.top + in.bottom);
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public Dimension getMaximumSize() {
+            return isMaximumSizeSet() ? super.getMaximumSize() : getPreferredSize();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = smooth(g);
+            Insets in = getInsets();
+            int room = getWidth() - in.left - in.right;
+            String text = getText() == null ? "" : getText();
+            if (width(getFont(), text) > room) {
+                while (!text.isEmpty() && width(getFont(), text + "…") > room) {
+                    text = text.substring(0, text.length() - 1);
+                }
+                text = text.stripTrailing() + "…";
+            }
+            int x = in.left + (getHorizontalAlignment() == RIGHT ? room - width(getFont(), text) : 0);
+            FontMetrics fm = g2.getFontMetrics(getFont());
+            int height = getHeight() - in.top - in.bottom;
+            g2.setFont(getFont());
+            g2.setColor(getForeground());
+            g2.drawString(text, x, in.top + (height - fm.getHeight()) / 2 + fm.getAscent());
+            g2.dispose();
+        }
+    }
+
+    /** A label with text that wraps at a width; its line breaks are kept. */
+    static JLabel paragraph(String text, int width, Font font, Color color) {
+        JLabel l = new JLabel("<html><div style='width:" + width + "px'>" + escapeHtml(text.strip()).replace("\n", "<br>") + "</div></html>");
+        l.setFont(Theme.covering(font, text));
+        l.setForeground(color);
+        return l;
+    }
+
+    private static String escapeHtml(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     /** A note for the player: an amber card with wrapped text. */
@@ -53,8 +124,7 @@ final class Ui {
         Card card = new Card(theme, Theme.mix(amber, theme.light() ? Color.WHITE : theme.surface(), 0.86));
         card.setLayout(new java.awt.BorderLayout());
         card.setBorder(BorderFactory.createEmptyBorder(11, 15, 12, 15));
-        card.add(label("<html><div style='width:" + textWidth + "px'>" + LauncherWindow.escapeHtml(text) + "</div></html>",
-                theme.body(12.5f, Font.PLAIN), theme.text()), java.awt.BorderLayout.CENTER);
+        card.add(paragraph(text, textWidth, theme.body(13f, Font.PLAIN), theme.text()), java.awt.BorderLayout.CENTER);
         return card;
     }
 
@@ -64,7 +134,10 @@ final class Ui {
         return p;
     }
 
-    /** A card as on the website: rounded for Nightfall and Daybreak, sharp with an accent top edge for Arena. */
+    /**
+     * A card as on the website: framed with a fine inner line for Nightfall, with an accent edge at
+     * the left for Arena, and rounded with a warm border for Daybreak.
+     */
     static class Card extends JPanel {
         private static final long serialVersionUID = 1L;
         private final transient Theme theme;
@@ -94,27 +167,95 @@ final class Ui {
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = smooth(g);
-            int w = getWidth();
-            int h = getHeight();
-            int r = theme.radius();
-            if (theme.light()) {
-                for (int i = 3; i > 0; i--) {
-                    g2.setColor(new Color(0, 0, 0, 6));
-                    g2.fill(new RoundRectangle2D.Float(0, i, w, h - i, r, r));
-                }
-            }
-            Shape shape = new RoundRectangle2D.Float(0, 0, w - 1, h - 3, r, r);
-            g2.setColor(fill);
-            g2.fill(shape);
-            g2.setColor(highlighted ? theme.accent(theme.light() ? 140 : 110) : theme.border());
-            g2.setStroke(new BasicStroke(1f));
-            g2.draw(shape);
-            if ("arena".equals(theme.key())) {
-                g2.setColor(highlighted ? theme.accent() : theme.accent(170));
-                g2.fillRect(0, 0, w, 2);
-            }
+            paintCard(g2, theme, fill, highlighted, getWidth(), getHeight());
             g2.dispose();
         }
+    }
+
+    /** The outline of a card. */
+    static Shape cardShape(Theme theme, float w, float h) {
+        float arc = theme.radius() * 2f;
+        return new RoundRectangle2D.Float(0, 0, w, h, arc, arc);
+    }
+
+    static void paintCard(Graphics2D g2, Theme theme, Color fill, boolean highlighted, int w, int h) {
+        g2.setColor(fill);
+        g2.fill(cardShape(theme, w, h));
+        paintCardEdge(g2, theme, highlighted, w, h);
+    }
+
+    /** The card's border, on its own so that a picture can go under it. */
+    static void paintCardEdge(Graphics2D g2, Theme theme, boolean highlighted, int w, int h) {
+        Color edge = highlighted ? Theme.mix(theme.accent(), theme.border(), 0.25) : theme.border();
+        if (theme.light()) {
+            float arc = theme.radius() * 2f - 2;
+            g2.setColor(edge);
+            g2.setStroke(new BasicStroke(2f));
+            g2.draw(new RoundRectangle2D.Float(1, 1, w - 2f, h - 2f, arc, arc));
+            return;
+        }
+        g2.setStroke(new BasicStroke(1f));
+        g2.setColor(edge);
+        g2.draw(new java.awt.geom.Rectangle2D.Float(0.5f, 0.5f, w - 1f, h - 1f));
+        if ("arena".equals(theme.key())) {
+            g2.setColor(highlighted ? theme.accent() : Theme.mix(theme.accent(), theme.surface(), 0.35));
+            g2.fillRect(0, 0, 4, h);
+        } else {
+            g2.setColor(new Color(255, 255, 255, 15));
+            g2.draw(new java.awt.geom.Rectangle2D.Float(5.5f, 5.5f, w - 11f, h - 11f));
+        }
+    }
+
+    /** Draws a picture so that it fills a box, cut off at the edges. {@code focusX} and {@code focusY} say which part stays. */
+    static void cover(Graphics2D g2, java.awt.Image image, int x, int y, int w, int h, double focusX, double focusY) {
+        int iw = image.getWidth(null);
+        int ih = image.getHeight(null);
+        double scale = Math.max((double) w / iw, (double) h / ih);
+        int bw = (int) Math.ceil(iw * scale);
+        int bh = (int) Math.ceil(ih * scale);
+        Graphics2D part = (Graphics2D) g2.create();
+        part.clipRect(x, y, w, h);
+        part.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        part.drawImage(image, x - (int) ((bw - w) * focusX), y - (int) ((bh - h) * focusY), bw, bh, null);
+        part.dispose();
+    }
+
+    /** Breaks a text into lines of at most {@code width} pixels. A text that needs more than {@code max} lines ends in "…". */
+    static java.util.List<String> wrap(String text, FontMetrics fm, int width, int max) {
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        for (String paragraph : text.strip().split("\\R", -1)) {
+            String line = "";
+            for (String word : paragraph.strip().split("\\s+")) {
+                String longer = line.isEmpty() ? word : line + " " + word;
+                if (fm.stringWidth(longer) <= width) {
+                    line = longer;
+                    continue;
+                }
+                if (!line.isEmpty()) {
+                    lines.add(line);
+                }
+                while (fm.stringWidth(word) > width && word.length() > 1) {
+                    int fits = word.length() - 1;
+                    while (fits > 1 && fm.stringWidth(word.substring(0, fits)) > width) {
+                        fits--;
+                    }
+                    lines.add(word.substring(0, fits));
+                    word = word.substring(fits);
+                }
+                line = word;
+            }
+            lines.add(line);
+        }
+        if (lines.size() <= max) {
+            return lines;
+        }
+        String last = lines.get(max - 1);
+        while (!last.isEmpty() && fm.stringWidth(last + "…") > width) {
+            last = last.substring(0, last.length() - 1);
+        }
+        java.util.List<String> cut = new java.util.ArrayList<>(lines.subList(0, max - 1));
+        cut.add(last.stripTrailing() + "…");
+        return cut;
     }
 
     /** The big Play button, shaped like the website's buttons. */
@@ -126,8 +267,9 @@ final class Ui {
         PlayButton(Theme theme, String text) {
             super(text);
             this.theme = theme;
-            setFont(theme.display(18f));
+            setFont(theme.display(20f));
             setForeground(theme.onAccent());
+            trackFocus(this);
             setContentAreaFilled(false);
             setBorderPainted(false);
             setFocusPainted(false);
@@ -158,10 +300,10 @@ final class Ui {
                 case SLANTED:
                     int s = 14;
                     return new Polygon(new int[] {s, w, w - s, 0}, new int[] {0, 0, h, h}, 4);
-                case PILL:
-                    return new RoundRectangle2D.Float(0, 0, w, h, h, h);
+                case RAISED:
+                    return new RoundRectangle2D.Float(0, 0, w, h, 32, 32);
                 default:
-                    return new RoundRectangle2D.Float(0, 0, w, h, 14, 14);
+                    return new RoundRectangle2D.Float(0, 0, w, h, 4, 4);
             }
         }
 
@@ -169,34 +311,72 @@ final class Ui {
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = smooth(g);
             int w = getWidth();
-            int h = getHeight() - 6;
+            boolean raised = theme.button() == Theme.ButtonShape.RAISED;
+            int h = getHeight() - (raised ? 4 : 0);
             boolean enabled = isEnabled();
-            if (enabled && !theme.light() && theme.button() != Theme.ButtonShape.SLANTED) {
-                for (int i = 6; i > 0; i--) {
-                    g2.setColor(theme.accent(hover ? 14 : 9));
-                    g2.fill(new RoundRectangle2D.Float(-i + 2, -i + 4, w + 2 * i - 4, h + 2 * i - 2, 20 + i, 20 + i));
+            boolean pressed = getModel().isPressed();
+            // Only ever darker than the resting colour, so the text stays readable.
+            Color base = pressed ? Theme.mix(theme.fill(), Color.BLACK, 0.2)
+                    : hover && enabled ? Theme.mix(theme.fill(), Color.BLACK, 0.1) : theme.fill();
+            Color label = getForeground();
+            if (!enabled) {
+                base = Theme.mix(theme.chrome(), theme.text(), theme.light() ? 0.08 : 0.12);
+                label = theme.readable(theme.muted(), base);
+            }
+            if (raised) {
+                g2.translate(0, pressed ? 3 : 0);
+                if (!pressed) {
+                    g2.setColor(Theme.mix(base, Color.BLACK, enabled ? 0.3 : 0.1));
+                    g2.fill(new RoundRectangle2D.Float(0, 4, w, h, 32, 32));
                 }
             }
-            Color base = theme.accent();
-            if (hover && enabled) {
-                base = Theme.mix(base, Color.WHITE, 0.12);
-            }
-            if (getModel().isPressed()) {
-                base = Theme.mix(base, Color.BLACK, 0.1);
-            }
-            if (!enabled) {
-                g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.55f));
-            }
-            g2.translate(0, hover && enabled ? 1 : 3);
-            g2.setPaint(new GradientPaint(0, 0, Theme.mix(base, Color.WHITE, 0.08), 0, h, base));
+            g2.setColor(base);
             g2.fill(shape(w, h));
-            g2.setFont(getFont());
-            g2.setColor(getForeground());
-            FontMetrics fm = g2.getFontMetrics();
+            if (theme.button() == Theme.ButtonShape.FRAMED) {
+                g2.setColor(new Color(255, 255, 255, 64));
+                g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f, w - 1f, h - 1f, 4, 4));
+            }
+            if (keyboardFocus(this)) {
+                g2.setColor(label);
+                g2.setStroke(new BasicStroke(2f));
+                g2.translate(4, 4);
+                g2.draw(shape(w - 8, h - 8));
+                g2.translate(-4, -4);
+            }
+            g2.setFont(Theme.covering(getFont(), getText()));
+            g2.setColor(label);
             String text = getText();
-            g2.drawString(text, (w - fm.stringWidth(text)) / 2, (h - fm.getHeight()) / 2 + fm.getAscent());
+            g2.drawString(text, (w - width(g2.getFont(), text)) / 2, baseline(g2.getFont(), h));
             g2.dispose();
         }
+    }
+
+    /** Whether a control has the focus and the player got there with the keyboard, so it should show. */
+    static boolean keyboardFocus(JComponent c) {
+        return c.isFocusOwner() && Boolean.TRUE.equals(c.getClientProperty("keyboard"));
+    }
+
+    /** Notes how a control gets the focus, for {@link #keyboardFocus}. */
+    static void trackFocus(JComponent c) {
+        c.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override
+            public void focusGained(java.awt.event.FocusEvent e) {
+                c.putClientProperty("keyboard", e.getCause().name().startsWith("TRAVERSAL"));
+                c.repaint();
+            }
+
+            @Override
+            public void focusLost(java.awt.event.FocusEvent e) {
+                c.repaint();
+            }
+        });
+    }
+
+    /** Where to draw capitals so that they sit in the middle of a box, whatever the font's own spacing. */
+    static int baseline(Font font, int height) {
+        java.awt.font.FontRenderContext frc = new java.awt.font.FontRenderContext(null, true, true);
+        double cap = font.createGlyphVector(frc, "H").getVisualBounds().getHeight();
+        return (int) Math.round((height + cap) / 2);
     }
 
     /** A small button that looks like a link or a quiet outline button. */
@@ -210,6 +390,7 @@ final class Ui {
             super(text);
             this.theme = theme;
             this.outline = outline;
+            trackFocus(this);
             setFont(theme.body(13f, Font.BOLD));
             setForeground(theme.text());
             setContentAreaFilled(false);
@@ -217,6 +398,7 @@ final class Ui {
             setFocusPainted(false);
             setOpaque(false);
             setBorder(BorderFactory.createEmptyBorder(8, 14, 8, 14));
+            setPreferredSize(new Dimension(width(getFont(), text) + 30, 34));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             addMouseListener(new MouseAdapter() {
                 @Override
@@ -236,15 +418,17 @@ final class Ui {
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = smooth(g);
-            int r = Math.min(theme.radius(), 10);
+            int r = theme.light() ? 24 : 2;
             if (outline || hover) {
                 g2.setColor(hover ? theme.raised() : theme.surface());
-                g2.fill(new RoundRectangle2D.Float(0, 0, getWidth() - 1, getHeight() - 1, r, r));
-                g2.setColor(theme.border());
-                g2.draw(new RoundRectangle2D.Float(0, 0, getWidth() - 1, getHeight() - 1, r, r));
+                g2.fill(new RoundRectangle2D.Float(0.5f, 0.5f, getWidth() - 1f, getHeight() - 1f, r, r));
+                g2.setColor(keyboardFocus(this) ? theme.text() : Theme.mix(theme.border(), theme.muted(), 0.25));
+                g2.draw(new RoundRectangle2D.Float(0.5f, 0.5f, getWidth() - 1f, getHeight() - 1f, r, r));
             }
+            g2.setFont(getFont());
+            g2.setColor(isEnabled() ? getForeground() : theme.muted());
+            g2.drawString(getText(), (getWidth() - width(getFont(), getText())) / 2, baseline(getFont(), getHeight()));
             g2.dispose();
-            super.paintComponent(g);
         }
     }
 
@@ -266,10 +450,10 @@ final class Ui {
                 public void paintIcon(java.awt.Component c, Graphics g, int x, int y) {
                     Graphics2D g2 = smooth(g);
                     int s = 18;
-                    float r = "arena".equals(Toggle.this.theme.key()) ? 3 : 6;
+                    float r = Toggle.this.theme.light() ? 8 : 2;
                     Shape box = new RoundRectangle2D.Float(x, y, s - 1, s - 1, r, r);
                     if (isSelected()) {
-                        g2.setColor(Toggle.this.theme.accent());
+                        g2.setColor(Toggle.this.theme.fill());
                         g2.fill(box);
                         g2.setColor(Toggle.this.theme.onAccent());
                         g2.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
@@ -281,7 +465,7 @@ final class Ui {
                     } else {
                         g2.setColor(Toggle.this.theme.surface());
                         g2.fill(box);
-                        g2.setColor(Theme.mix(Toggle.this.theme.border(), Toggle.this.theme.muted(), 0.35));
+                        g2.setColor(Toggle.this.theme.muted());
                         g2.setStroke(new BasicStroke(1.4f));
                         g2.draw(box);
                     }
@@ -326,12 +510,12 @@ final class Ui {
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = smooth(g);
             int h = getHeight();
-            float r = "arena".equals(theme.key()) ? 0 : h;
-            g2.setColor(theme.light() ? new Color(0xe4e4e7) : new Color(255, 255, 255, 18));
+            float r = theme.light() ? h : 0;
+            g2.setColor(theme.light() ? new Color(0xe9dcc4) : new Color(255, 255, 255, 40));
             g2.fill(new RoundRectangle2D.Float(0, 0, getWidth(), h, r, r));
             if (value > 0) {
                 int w = (int) Math.max(h, getWidth() * value);
-                g2.setPaint(new GradientPaint(0, 0, Theme.mix(theme.accent(), Color.WHITE, 0.25), w, 0, theme.accent()));
+                g2.setColor(theme.accent());
                 g2.fill(new RoundRectangle2D.Float(0, 0, w, h, r, r));
             }
             g2.dispose();
@@ -350,10 +534,9 @@ final class Ui {
             this.theme = theme;
             this.text = theme.heading(text);
             this.dot = dot;
-            this.tint = new Color(dot.getRed(), dot.getGreen(), dot.getBlue(), theme.light() ? 28 : 30);
-            setFont(theme.body(12f, Font.BOLD));
-            FontMetrics fm = getFontMetrics(getFont());
-            setPreferredSize(new Dimension(fm.stringWidth(this.text) + 34, 26));
+            this.tint = Theme.mix(dot, theme.light() ? Color.WHITE : theme.background(), 0.86);
+            setFont(theme.body(12.5f, Font.BOLD));
+            setPreferredSize(new Dimension(width(getFont(), this.text) + 37, 27));
             setMaximumSize(getPreferredSize());
         }
 
@@ -361,7 +544,7 @@ final class Ui {
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = smooth(g);
             int h = getHeight();
-            float r = "arena".equals(theme.key()) ? 3 : h;
+            float r = theme.light() ? h : 2;
             g2.setColor(tint);
             g2.fill(new RoundRectangle2D.Float(0, 0, getWidth() - 1, h - 1, r, r));
             g2.setColor(new Color(dot.getRed(), dot.getGreen(), dot.getBlue(), 90));
@@ -369,9 +552,8 @@ final class Ui {
             g2.setColor(dot);
             g2.fill(new Ellipse2D.Float(11, h / 2f - 3.5f, 7, 7));
             g2.setFont(getFont());
-            g2.setColor(theme.light() ? Theme.mix(dot, Color.BLACK, 0.45) : Theme.mix(dot, Color.WHITE, 0.35));
-            FontMetrics fm = g2.getFontMetrics();
-            g2.drawString(text, 24, (h - fm.getHeight()) / 2 + fm.getAscent());
+            g2.setColor(theme.readable(dot, tint));
+            g2.drawString(text, 24, baseline(getFont(), h));
             g2.dispose();
         }
     }
@@ -397,6 +579,7 @@ final class Ui {
             setOpaque(false);
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             getAccessibleContext().setAccessibleName(tooltip);
+            trackFocus(this);
             addMouseListener(new MouseAdapter() {
                 @Override
                 public void mouseEntered(MouseEvent e) {
@@ -417,6 +600,10 @@ final class Ui {
             Graphics2D g2 = smooth(g);
             int w = getWidth();
             int h = getHeight();
+            if (keyboardFocus(this)) {
+                g2.setColor(theme.muted());
+                g2.drawRoundRect(3, 3, w - 7, h - 7, 6, 6);
+            }
             if (hover) {
                 g2.setColor(glyph == Glyph.CLOSE ? new Color(0xdc2626) : (theme.light() ? new Color(0, 0, 0, 14) : new Color(255, 255, 255, 18)));
                 g2.fillRect(0, 0, w, h);
@@ -487,55 +674,6 @@ final class Ui {
                 }
             }
         });
-    }
-
-    /**
-     * The theme's banner art, as on the website's hero: the server's background image darkened for
-     * text, or the theme's own glow (Nightfall), stripes and slant (Arena) or soft wash (Daybreak).
-     */
-    static void paintArt(Graphics2D g2, Theme theme, java.awt.image.BufferedImage background, int w, int h) {
-        if (background != null) {
-            double scale = Math.max((double) w / background.getWidth(), (double) h / background.getHeight());
-            int bw = (int) (background.getWidth() * scale);
-            int bh = (int) (background.getHeight() * scale);
-            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            g2.drawImage(background, (w - bw) / 2, (h - bh) / 2, bw, bh, null);
-            g2.setPaint(new GradientPaint(0, 0, new Color(0, 0, 0, 70), 0, h, new Color(0, 0, 0, 210)));
-            g2.fillRect(0, 0, w, h);
-            g2.setPaint(new GradientPaint(0, 0, new Color(0, 0, 0, 140), w * 0.7f, 0, new Color(0, 0, 0, 0)));
-            g2.fillRect(0, 0, w, h);
-        } else if ("arena".equals(theme.key())) {
-            g2.setColor(theme.surface());
-            g2.fillRect(0, 0, w, h);
-            g2.setColor(new Color(255, 255, 255, 9));
-            for (int x = -h; x < w; x += 26) {
-                g2.drawLine(x, h, x + h, 0);
-            }
-            g2.setPaint(new GradientPaint(w * 0.45f, 0, theme.accent(0), w, 0, theme.accent(120)));
-            g2.fillPolygon(new int[] {(int) (w * 0.58), w, w, (int) (w * 0.44)}, new int[] {0, 0, h, h}, 4);
-            g2.setColor(theme.accent());
-            g2.fillRect(0, 0, w, 3);
-        } else if (theme.light()) {
-            g2.setPaint(new GradientPaint(0, 0, Theme.mix(theme.accent(), Color.WHITE, 0.82), w, h, Color.WHITE));
-            g2.fillRect(0, 0, w, h);
-            g2.setPaint(new java.awt.RadialGradientPaint(w * 0.85f, h * 0.1f, Math.max(1, h * 1.3f),
-                    new float[] {0f, 1f}, new Color[] {theme.accent(70), theme.accent(0)}));
-            g2.fillRect(0, 0, w, h);
-        } else {
-            g2.setColor(theme.surface());
-            g2.fillRect(0, 0, w, h);
-            g2.setPaint(new java.awt.RadialGradientPaint(w * 0.15f, h * 1.05f, Math.max(1, w * 0.55f),
-                    new float[] {0f, 1f}, new Color[] {theme.accent(130), theme.accent(0)}));
-            g2.fillRect(0, 0, w, h);
-            g2.setPaint(new java.awt.RadialGradientPaint(w * 0.9f, -h * 0.2f, Math.max(1, w * 0.4f),
-                    new float[] {0f, 1f}, new Color[] {theme.accent(60), theme.accent(0)}));
-            g2.fillRect(0, 0, w, h);
-        }
-    }
-
-    /** Whether text over {@link #paintArt} should be light. */
-    static boolean darkArt(Theme theme, java.awt.image.BufferedImage background) {
-        return background != null || !theme.light();
     }
 
     static Insets insets(int all) {

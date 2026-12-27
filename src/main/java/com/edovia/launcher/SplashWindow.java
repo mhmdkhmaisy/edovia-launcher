@@ -18,7 +18,6 @@ import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.image.BufferedImage;
-import java.util.Locale;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -44,12 +43,12 @@ public final class SplashWindow extends JFrame {
     private final transient Updater updater;
     private transient Theme theme;
     private transient BufferedImage logo;
-    private transient BufferedImage background;
+    private transient Backdrop backdrop;
     private String title;
     private String tagline;
     private transient LaunchNotice notice;
 
-    private final JLabel statusLine = new JLabel(" ");
+    private final JLabel statusLine = Ui.label(" ", Theme.FALLBACK, Color.WHITE);
     private transient Ui.Progress progress;
     private final JPanel bottom = Ui.clear(new BorderLayout(0, 10));
     private transient LauncherWindow full;
@@ -66,6 +65,7 @@ public final class SplashWindow extends JFrame {
         LauncherBranding look = cached != null ? cached
                 : new LauncherBranding("full", "nightfall", "Launcher", null, null, null, null, null, true, true);
         theme = Theme.of(look);
+        backdrop = new Backdrop(theme, null, true);
         title = look.title();
         tagline = look.tagline();
         setTitle(title);
@@ -122,8 +122,8 @@ public final class SplashWindow extends JFrame {
         title = b.title();
         tagline = b.tagline();
         logo = loaded.logo();
-        background = loaded.background();
-        notice = loaded.notice();
+        backdrop = new Backdrop(theme, loaded.background(), true);
+        notice = loaded.extras().notice();
         setTitle(title);
         if (loaded.icon() != null || loaded.logo() != null) {
             setIconImage(loaded.icon() != null ? loaded.icon() : loaded.logo());
@@ -208,13 +208,14 @@ public final class SplashWindow extends JFrame {
     // ------------------------------------------------------------------ drawing
 
     private void status(String text) {
+        statusLine.setFont(Theme.covering(theme.body(13f, Font.BOLD), text));
         statusLine.setText(text);
     }
 
     /** Swaps the status and progress for Try again and Close, the only buttons this window has. */
     private void fail(String message) {
         bottom.removeAll();
-        JLabel l = Ui.label(message, theme.body(13f, Font.BOLD), new Color(0xfca5a5));
+        JLabel l = Ui.label(message, theme.body(13f, Font.BOLD), theme.light() ? new Color(0xb91c1c) : new Color(0xfca5a5));
         bottom.add(l, BorderLayout.NORTH);
         JPanel buttons = Ui.clear(new FlowLayout(FlowLayout.LEFT, 0, 0));
         Ui.QuietButton retry = new Ui.QuietButton(theme, "Try again", true);
@@ -234,10 +235,7 @@ public final class SplashWindow extends JFrame {
     }
 
     private Color textOnArt(boolean muted) {
-        if (Ui.darkArt(theme, background)) {
-            return muted ? new Color(0xd4d4d8) : Color.WHITE;
-        }
-        return muted ? theme.muted() : theme.text();
+        return muted ? (theme.light() ? theme.muted() : new Color(0xe4e4e7)) : theme.text();
     }
 
     private void render() {
@@ -248,7 +246,7 @@ public final class SplashWindow extends JFrame {
             @Override
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = Ui.smooth(g);
-                Ui.paintArt(g2, theme, background, getWidth(), getHeight());
+                backdrop.paint(g2, getWidth(), getHeight());
                 g2.setColor(theme.border());
                 g2.drawRect(0, 0, getWidth() - 1, getHeight() - 1);
                 g2.dispose();
@@ -264,12 +262,17 @@ public final class SplashWindow extends JFrame {
             l.setAlignmentX(Component.CENTER_ALIGNMENT);
             brand.add(l);
         } else {
-            JLabel t = Ui.label(theme.heading(title), theme.display(30f), textOnArt(false));
+            String name = theme.heading(title);
+            float size = 40f;
+            while (size > 20f && Ui.width(Theme.covering(theme.display(size), name), name) > WIDTH - 70) {
+                size -= 2f;
+            }
+            JLabel t = Ui.label(name, theme.display(size), textOnArt(false));
             t.setAlignmentX(Component.CENTER_ALIGNMENT);
             brand.add(t);
         }
         if (tagline != null && !tagline.isBlank()) {
-            JLabel tag = Ui.label(tagline, theme.body(13.5f, Font.PLAIN), textOnArt(true));
+            JLabel tag = Ui.label(tagline, theme.body(14.5f, Font.PLAIN), textOnArt(true));
             tag.setAlignmentX(Component.CENTER_ALIGNMENT);
             tag.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
             brand.add(tag);
@@ -279,10 +282,10 @@ public final class SplashWindow extends JFrame {
 
         bottom.removeAll();
         JPanel line = Ui.clear(new BorderLayout(12, 0));
-        statusLine.setFont(theme.body(12.5f, Font.BOLD));
+        statusLine.setFont(theme.body(13f, Font.BOLD));
         statusLine.setForeground(textOnArt(false));
         line.add(statusLine, BorderLayout.CENTER);
-        JLabel version = Ui.label(theme.heading("v" + Main.version()).toLowerCase(Locale.ROOT), theme.body(11f, Font.PLAIN), textOnArt(true));
+        JLabel version = Ui.label("v" + Main.version(), theme.body(12f, Font.PLAIN), textOnArt(true));
         line.add(version, BorderLayout.EAST);
         if (notice == null) {
             bottom.add(line, BorderLayout.NORTH);

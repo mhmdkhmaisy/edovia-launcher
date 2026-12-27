@@ -11,15 +11,25 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 
-/** Loads branding images (logo, background, icon), with a size cap and a small memory cache. */
+/**
+ * Loads the server's images (logo, background, icon, news pictures), with size caps and a small
+ * memory cache. PNG, JPG, GIF and WebP work, the types Edovia accepts.
+ */
 final class Images {
 
     private static final long MAX_BYTES = 8L * 1024 * 1024;
+
+    /** Larger pictures are left out: Edovia accepts at most 4096 x 4096. */
+    private static final long MAX_PIXELS = 4096L * 4096;
 
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
@@ -47,17 +57,34 @@ final class Images {
                 if (bytes.length > MAX_BYTES) {
                     return null;
                 }
-                BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
+                BufferedImage image = decode(bytes);
                 if (image != null) {
                     cache.put(url, image);
                 }
                 return image;
             }
-        } catch (IOException | IllegalArgumentException e) {
+        } catch (IOException | RuntimeException e) {
             return null;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;
+        }
+    }
+
+    /** Reads a picture, or returns {@code null} if it's of another type or too large. Its size is checked before it's decoded. */
+    static BufferedImage decode(byte[] bytes) throws IOException {
+        try (ImageInputStream in = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
+            if (!readers.hasNext()) {
+                return null;
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(in, true, true);
+                return (long) reader.getWidth(0) * reader.getHeight(0) > MAX_PIXELS ? null : reader.read(0);
+            } finally {
+                reader.dispose();
+            }
         }
     }
 

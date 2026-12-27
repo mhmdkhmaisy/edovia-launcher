@@ -70,7 +70,7 @@ class LauncherConfigTest {
         assertEquals("arena", arena.key());
         assertEquals(Theme.ButtonShape.SLANTED, arena.button());
         assertEquals(new Color(0xf59e0b), arena.accent());
-        assertEquals(new Color(0x18181b), arena.onAccent());
+        assertEquals(new Color(0x0b0a12), arena.onAccent());
         assertEquals("daybreak", daybreak.key());
         assertTrue(daybreak.light());
         assertEquals("nightfall", unknown.key());

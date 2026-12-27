@@ -50,13 +50,13 @@ final class Updater {
         return config.dataFolder();
     }
 
-    /** What {@link #load()} returns: the info, its images and a note to show before the game starts, if any. */
+    /** What {@link #load()} returns: the info, its images, and the note and news pictures, if any. */
     record Loaded(LauncherInfo info, java.awt.image.BufferedImage logo, java.awt.image.BufferedImage background,
-                  java.awt.image.BufferedImage icon, LaunchNotice notice) {
+                  java.awt.image.BufferedImage icon, Extras extras) {
 
         /** Remembered info, for when Edovia can't be reached. */
         static Loaded offline(LauncherInfo info) {
-            return new Loaded(info, null, null, null, null);
+            return new Loaded(info, null, null, null, Extras.NONE);
         }
     }
 
@@ -89,14 +89,18 @@ final class Updater {
     /** Loads the server's launcher info and images, and remembers them for offline use. */
     CompletableFuture<Loaded> load() {
         updateLauncher();
-        CompletableFuture<LaunchNotice> notice = Edition.windowsInstaller() ? LaunchNotice.fetch(config)
-                : CompletableFuture.completedFuture(null);
+        CompletableFuture<Extras> extras = Extras.fetch(config, Edition.windowsInstaller());
         return CompletableFuture.supplyAsync(() -> {
             LauncherInfo info = edovia.launcher().info(config.serverId());
             state.remember(info);
             return new Loaded(info, images.load(info.branding().logoUrl()), images.load(info.branding().backgroundUrl()),
-                    images.load(info.branding().iconUrl()), notice.join());
+                    images.load(info.branding().iconUrl()), extras.join());
         });
+    }
+
+    /** Loads a picture in the background; {@code null} when it can't be. */
+    CompletableFuture<java.awt.image.BufferedImage> picture(String url) {
+        return CompletableFuture.supplyAsync(() -> images.load(url));
     }
 
     Path folder(String clientId) {
