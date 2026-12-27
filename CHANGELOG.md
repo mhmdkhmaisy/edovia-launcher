@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-27
+
+Pictures of news posts need Edovia 0.80. With an older Edovia, news shows without them.
+
+### Added
+- News posts show their picture. The latest post gets a wide card, the others stand side by side, each with its title, date and the start of its text. The whole card opens the post, with the mouse or the keyboard.
+- A large picture behind the whole window: the server's own background, or the theme's, tinted in the server's accent.
+- WebP pictures work. A logo or background uploaded as WebP was left out before.
+
+### Changed
+- All three themes match the website's new ones: colours, frames, buttons and the website's own fonts, which now come with the launcher instead of depending on what the player has installed.
+- Text on the accent is always readable: an accent that comes close is darkened just enough, a bright one gets dark text. Accent-coloured text, status colours and disabled buttons follow the same rule.
+- The full window is 1120 x 700 (was 1060 x 660). News comes before What's new.
+- The focused control has a visible outline when you use the keyboard.
+
+### Fixed
+- Text no longer gets cut off or sits off centre on displays scaled to 125% or more.
+- A server name or tagline with `&` or `<` in it shows as written.
+
 ## [0.6.0] - 2026-12-19
 
 The note needs Edovia 0.60 or later. Self-updating needs an Edovia that serves its launcher as client `00000000000000000000000000`. With an older Edovia nothing changes.

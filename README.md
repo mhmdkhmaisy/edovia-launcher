@@ -26,11 +26,13 @@ The checks and the installer live in [edovia-java-core](https://github.com/mhmdk
 
 ## Styles and layouts
 
-The launcher draws the server's website theme, so the launcher and the website look like one product: **Nightfall** (dark, with a glow in the accent colour), **Arena** (sharp, uppercase, slanted Play button) or **Daybreak** (light, round and soft). Owners can pick another theme on the dashboard's Launcher, Look tab; the colour, logo and background also come from the website unless they're set there.
+The launcher draws the server's website theme, so the launcher and the website look like one product, with the same fonts, frames and pictures: **Nightfall** (dark, carved capitals, fine double frames), **Arena** (black, heavy capitals, slanted Play button) or **Daybreak** (light, round and soft). Owners can pick another theme on the dashboard's Launcher, Look tab; the colour, logo and background also come from the website unless they're set there.
+
+A large picture fills the window behind everything: the server's own background, or the theme's, tinted in the accent. It fades out behind text. An accent that white text wouldn't be readable on is darkened just enough, or gets dark text when it's a bright one, by the same rule as the website (`ThemeTest` checks every theme at 4.5:1). Names in letters the theme's font doesn't have use the system's font.
 
 There are two layouts:
 
-- **Full**: its own window frame, games on the left, a banner with the server's status, What's new and news, and Play now with the Auto-launch and Auto-close boxes.
+- **Full**: its own window frame, games on the left, the server's name and status on the large picture, news with pictures and What's new, and Play now with the Auto-launch and Auto-close boxes.
 - **Compact**: a small splash with no buttons. It checks for updates, downloads them and starts the game by itself, then closes. Buttons only appear if something goes wrong (Try again, Close).
 
 The launcher always opens as a small splash in the look it last saw, then becomes the full window or carries on as the compact one. Both match the preview on the dashboard.
@@ -80,4 +82,4 @@ java -Dedovia.config=dev.properties -jar target/edovia-launcher.jar
 
 ## License
 
-MIT
+MIT. The jar also has fonts under the SIL Open Font License (Cinzel, Barlow Condensed, Baloo 2, Instrument Sans and Nunito, cut down to the letters the launcher needs; licences beside them in `fonts/`) and the WebP reader from [TwelveMonkeys ImageIO](https://github.com/haraldk/TwelveMonkeys) under the BSD 3-Clause License (`META-INF/licenses`).

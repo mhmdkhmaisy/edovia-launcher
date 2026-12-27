@@ -24,13 +24,10 @@ import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -60,7 +57,12 @@ import javax.swing.plaf.basic.BasicScrollBarUI;
 public final class LauncherWindow extends JFrame {
 
     private static final long serialVersionUID = 1L;
-    private static final DateTimeFormatter NEWS_DATE = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
+    private static final int WIDTH = 1120;
+    private static final int HEIGHT = 700;
+    static final int SIDEBAR = 248;
+    private static final int GAP = 16;
+    /** The width of the cards in the main area: what's left of the games list, the margins and the scroll bar. */
+    private static final int FEED = WIDTH - SIDEBAR - 2 * 28;
 
     private final transient Updater updater;
     private final transient LocalState state;
@@ -69,7 +71,8 @@ public final class LauncherWindow extends JFrame {
     private transient LauncherInfo info;
     private transient Theme theme;
     private transient BufferedImage logo;
-    private transient BufferedImage background;
+    private transient Backdrop backdrop;
+    private transient Map<String, String> newsPictures = Map.of();
     private transient BufferedImage icon;
     private transient LauncherClient selected;
     private transient LaunchNotice notice;
@@ -77,7 +80,7 @@ public final class LauncherWindow extends JFrame {
     private boolean busy;
     private boolean autoLaunchPending;
 
-    private final JLabel statusLine = new JLabel(" ");
+    private final JLabel statusLine = Ui.label(" ", Theme.FALLBACK, Color.WHITE);
     private transient Ui.Progress progress;
     private transient Ui.PlayButton play;
     private final transient List<Ui.Toggle> autoLaunchToggles = new ArrayList<>();
@@ -88,7 +91,7 @@ public final class LauncherWindow extends JFrame {
 
         @Override
         public Dimension getMaximumSize() {
-            return new Dimension(super.getMaximumSize().width, getPreferredSize().height);
+            return new Dimension(FEED, getPreferredSize().height);
         }
     };
 
@@ -100,8 +103,7 @@ public final class LauncherWindow extends JFrame {
         setIconImages(Images.edoviaIcons());
         setUndecorated(true);
         setDefaultCloseOperation(EXIT_ON_CLOSE);
-        setSize(1060, 660);
-        setMinimumSize(new Dimension(900, 580));
+        setSize(WIDTH, HEIGHT);
         Ui.roundCorners(this, 14);
     }
 
@@ -115,9 +117,10 @@ public final class LauncherWindow extends JFrame {
         info = loaded.info();
         theme = Theme.of(info.branding());
         logo = loaded.logo();
-        background = loaded.background();
+        backdrop = new Backdrop(theme, loaded.background(), false);
+        newsPictures = loaded.extras().newsPictures();
         icon = loaded.icon() != null ? loaded.icon() : loaded.logo();
-        notice = loaded.notice();
+        notice = loaded.extras().notice();
         offline = offlineMode;
         autoLaunchPending = !offline && state.autoLaunch();
         selected = info.defaultClient();
@@ -153,8 +156,7 @@ public final class LauncherWindow extends JFrame {
 
             @Override
             protected void paintComponent(Graphics g) {
-                g.setColor(theme.background());
-                g.fillRect(0, 0, getWidth(), getHeight());
+                backdrop.paint((Graphics2D) g, getWidth(), getHeight());
             }
 
             @Override
@@ -178,6 +180,7 @@ public final class LauncherWindow extends JFrame {
         refreshPlay();
         revalidate();
         repaint();
+        play.requestFocusInWindow();
     }
 
     private JComponent titleBar() {
@@ -186,24 +189,26 @@ public final class LauncherWindow extends JFrame {
 
             @Override
             protected void paintComponent(Graphics g) {
-                g.setColor(chrome());
+                g.setColor(theme.chrome());
                 g.fillRect(0, 0, getWidth(), getHeight());
-                g.setColor(theme.border());
-                g.drawLine(0, getHeight() - 1, getWidth(), getHeight() - 1);
+                // Arena's header stands on a thick accent line, as on its website.
+                int line = "arena".equals(theme.key()) ? 3 : 1;
+                g.setColor(line > 1 ? theme.accent() : theme.border());
+                g.fillRect(0, getHeight() - line, getWidth(), line);
             }
         };
-        bar.setPreferredSize(new Dimension(0, 40));
+        bar.setPreferredSize(new Dimension(0, 44));
 
-        JPanel left = Ui.clear(new FlowLayout(FlowLayout.LEFT, 10, 10));
+        JPanel left = Ui.clear(new FlowLayout(FlowLayout.LEFT, 10, 11));
         if (icon != null) {
             left.add(new JLabel(new ImageIcon(Images.fit(icon, 20, 20))));
         } else {
             left.add(accentMark());
         }
-        left.add(Ui.label(theme.heading(info.branding().title()), theme.display(13f), theme.text()));
+        left.add(Ui.label(theme.heading(info.branding().title()), theme.display(14.5f), theme.text()));
         bar.add(left, BorderLayout.WEST);
 
-        JPanel right = Ui.clear(new FlowLayout(FlowLayout.RIGHT, 0, 3));
+        JPanel right = Ui.clear(new FlowLayout(FlowLayout.RIGHT, 0, 4));
         Ui.IconButton settings = new Ui.IconButton(theme, Ui.IconButton.Glyph.GEAR, "Settings");
         settings.addActionListener(e -> getGlassPane().setVisible(true));
         Ui.IconButton minimize = new Ui.IconButton(theme, Ui.IconButton.Glyph.MINIMIZE, "Minimize");
@@ -221,8 +226,10 @@ public final class LauncherWindow extends JFrame {
         return bar;
     }
 
-    private Color chrome() {
-        return theme.light() ? Color.WHITE : Theme.mix(theme.background(), theme.surface(), 0.55);
+    /** The games list's fill: see-through, so that the picture carries on behind it. */
+    private Color glass() {
+        Color c = theme.chrome();
+        return new Color(c.getRed(), c.getGreen(), c.getBlue(), theme.light() ? 225 : 205);
     }
 
     private JComponent accentMark() {
@@ -232,8 +239,8 @@ public final class LauncherWindow extends JFrame {
             @Override
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = Ui.smooth(g);
-                g2.setColor(theme.accent());
-                int r = "arena".equals(theme.key()) ? 3 : 8;
+                g2.setColor(theme.fill());
+                int r = theme.light() ? 10 : 3;
                 g2.fillRoundRect(0, 0, 20, 20, r, r);
                 g2.setColor(theme.onAccent());
                 g2.setFont(theme.display(12f));
@@ -254,16 +261,16 @@ public final class LauncherWindow extends JFrame {
 
             @Override
             protected void paintComponent(Graphics g) {
-                g.setColor(chrome());
+                g.setColor(glass());
                 g.fillRect(0, 0, getWidth(), getHeight());
                 g.setColor(theme.border());
                 g.drawLine(getWidth() - 1, 0, getWidth() - 1, getHeight());
             }
         };
-        side.setPreferredSize(new Dimension(268, 0));
+        side.setPreferredSize(new Dimension(SIDEBAR, 0));
         side.setBorder(BorderFactory.createEmptyBorder(22, 18, 18, 18));
 
-        JLabel heading = Ui.label(theme.heading("Games").toUpperCase(Locale.ROOT), theme.body(11f, Font.BOLD), theme.muted());
+        JLabel heading = Ui.label(theme.heading("Games"), theme.display(17f), theme.text());
         heading.setBorder(BorderFactory.createEmptyBorder(0, 4, 12, 0));
         side.add(heading, BorderLayout.NORTH);
 
@@ -276,7 +283,7 @@ public final class LauncherWindow extends JFrame {
             list.add(Box.createVerticalStrut(10));
         }
         if (info.clients().isEmpty()) {
-            list.add(Ui.label("<html>No games to install yet.</html>", theme.body(13f, Font.PLAIN), theme.muted()));
+            list.add(Ui.label("No games to install yet.", theme.body(13f, Font.PLAIN), theme.muted()));
         }
         JPanel top = Ui.clear(new BorderLayout());
         top.add(list, BorderLayout.NORTH);
@@ -292,41 +299,47 @@ public final class LauncherWindow extends JFrame {
         return side;
     }
 
+    /** The main area, straight on the large picture: the server's name, then news and what's new, scrolling together. */
     private JComponent content() {
-        JPanel content = Ui.clear(new BorderLayout(0, 18));
-        content.setBorder(BorderFactory.createEmptyBorder(22, 24, 0, 18));
-        content.add(new Hero(), BorderLayout.NORTH);
-
         JPanel feed = Ui.clear(null);
         feed.setLayout(new BoxLayout(feed, BoxLayout.Y_AXIS));
+        feed.setBorder(BorderFactory.createEmptyBorder(0, 28, 20, 20));
+        feed.add(left(new Hero()));
         if (notice != null) {
             JComponent card = Ui.noticeCard(theme, notice.text(), 500);
-            card.setAlignmentX(Component.LEFT_ALIGNMENT);
-            card.setMaximumSize(new Dimension(Integer.MAX_VALUE, card.getPreferredSize().height));
-            feed.add(card);
-            feed.add(Box.createVerticalStrut(16));
+            card.setMaximumSize(new Dimension(FEED, card.getPreferredSize().height));
+            feed.add(left(card));
+            feed.add(Box.createVerticalStrut(GAP));
         }
-        whatsNew.setAlignmentX(Component.LEFT_ALIGNMENT);
-        feed.add(whatsNew);
 
         List<NewsItem> news = info.branding().showNews() ? info.news() : List.of();
+        boolean pictured = news.stream().anyMatch(item -> newsPictures.containsKey(item.url()));
         if (!news.isEmpty()) {
-            JLabel heading = Ui.label(theme.heading("Latest news"), theme.display(16f), theme.text());
-            heading.setAlignmentX(Component.LEFT_ALIGNMENT);
-            heading.setBorder(BorderFactory.createEmptyBorder(4, 2, 10, 0));
-            feed.add(heading);
-            for (NewsItem item : news) {
-                JComponent card = newsCard(item);
-                card.setAlignmentX(Component.LEFT_ALIGNMENT);
-                feed.add(card);
-                feed.add(Box.createVerticalStrut(10));
+            feed.add(left(newsCard(news.get(0), FEED, true, pictured)));
+            feed.add(Box.createVerticalStrut(GAP));
+        }
+        feed.add(left(whatsNew));
+        for (int i = 1; i < news.size(); i += 2) {
+            boolean pair = i + 1 < news.size();
+            JPanel row = Ui.clear(null);
+            row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
+            int width = pair ? (FEED - GAP) / 2 : FEED;
+            row.add(newsCard(news.get(i), width, !pair, pictured));
+            if (pair) {
+                row.add(Box.createHorizontalStrut(GAP));
+                row.add(newsCard(news.get(i + 1), width, false, pictured));
             }
+            feed.add(left(row));
+            feed.add(Box.createVerticalStrut(GAP));
         }
         JPanel holder = Ui.clear(new BorderLayout());
         holder.add(feed, BorderLayout.NORTH);
-        holder.setBorder(BorderFactory.createEmptyBorder(0, 0, 18, 8));
-        content.add(scroll(holder), BorderLayout.CENTER);
-        return content;
+        return scroll(holder);
+    }
+
+    private static JComponent left(JComponent c) {
+        c.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return c;
     }
 
     private JComponent footer() {
@@ -335,7 +348,7 @@ public final class LauncherWindow extends JFrame {
 
             @Override
             protected void paintComponent(Graphics g) {
-                g.setColor(chrome());
+                g.setColor(theme.chrome());
                 g.fillRect(0, 0, getWidth(), getHeight());
                 g.setColor(theme.border());
                 g.drawLine(0, 0, getWidth(), 0);
@@ -344,7 +357,7 @@ public final class LauncherWindow extends JFrame {
         bar.setBorder(BorderFactory.createEmptyBorder(16, 24, 16, 24));
 
         JPanel left = Ui.clear(new BorderLayout(0, 10));
-        statusLine.setFont(theme.body(13.5f, Font.BOLD));
+        statusLine.setFont(theme.body(14f, Font.BOLD));
         statusLine.setForeground(theme.text());
         left.add(statusLine, BorderLayout.NORTH);
         left.add(progress, BorderLayout.SOUTH);
@@ -355,7 +368,7 @@ public final class LauncherWindow extends JFrame {
         toggles.add(Box.createVerticalStrut(6));
         toggles.add(autoCloseToggle());
 
-        play.setPreferredSize(new Dimension(220, 62));
+        play.setPreferredSize(new Dimension(230, 62));
 
         GridBagConstraints c = new GridBagConstraints();
         c.gridy = 0;
@@ -393,48 +406,14 @@ public final class LauncherWindow extends JFrame {
         return t;
     }
 
-    private JComponent newsCard(NewsItem item) {
-        Ui.Card card = new Ui.Card(theme);
-        card.setLayout(new BorderLayout(0, 6));
-        card.setBorder(BorderFactory.createEmptyBorder(16, 18, 18, 18));
-
-        JPanel top = Ui.clear(new BorderLayout(12, 0));
-        top.add(Ui.label(escapeHtml(item.title()), theme.display(15f), theme.text()), BorderLayout.CENTER);
-        if (item.publishedAt() != null) {
-            String date = NEWS_DATE.format(item.publishedAt().atZone(ZoneId.systemDefault()));
-            top.add(Ui.label((item.pinned() ? "Pinned  ·  " : "") + date, theme.body(12f, Font.PLAIN), theme.muted()), BorderLayout.EAST);
+    private NewsCard newsCard(NewsItem item, int width, boolean wide, boolean pictured) {
+        NewsCard card = new NewsCard(theme, item, width, wide, pictured);
+        card.addActionListener(e -> openLink(item.url()));
+        String picture = newsPictures.get(item.url());
+        if (picture != null) {
+            updater.picture(picture).thenAccept(image -> SwingUtilities.invokeLater(() -> card.setPicture(image)));
         }
-        card.add(top, BorderLayout.NORTH);
-        if (item.summary() != null && !item.summary().isBlank()) {
-            card.add(Ui.label("<html><div style='width:500px'>" + escapeHtml(item.summary()) + "</div></html>",
-                    theme.body(13f, Font.PLAIN), theme.muted()), BorderLayout.CENTER);
-        }
-        if (item.url() != null) {
-            card.add(Ui.label("Read more  →", theme.body(12.5f, Font.BOLD), accentText()), BorderLayout.SOUTH);
-            card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            card.addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseClicked(MouseEvent e) {
-                    openLink(item.url());
-                }
-
-                @Override
-                public void mouseEntered(MouseEvent e) {
-                    card.setFill(theme.raised());
-                }
-
-                @Override
-                public void mouseExited(MouseEvent e) {
-                    card.setFill(theme.surface());
-                }
-            });
-        }
-        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, card.getPreferredSize().height));
         return card;
-    }
-
-    private Color accentText() {
-        return theme.light() ? Theme.mix(theme.accent(), Color.BLACK, 0.2) : Theme.mix(theme.accent(), Color.WHITE, 0.15);
     }
 
     private JComponent statusPill() {
@@ -607,25 +586,25 @@ public final class LauncherWindow extends JFrame {
         whatsNew.removeAll();
         whatsNew.setBorder(null);
         if (selected != null && selected.notes() != null && !selected.notes().isBlank()) {
-            Color fill = theme.light() ? Theme.mix(theme.accent(), Color.WHITE, 0.93) : Theme.mix(theme.accent(), theme.surface(), 0.88);
+            Color fill = Theme.mix(theme.accent(), theme.surface(), 0.9);
             Ui.Card card = new Ui.Card(theme, fill);
             card.setLayout(new BorderLayout(0, 8));
             card.setBorder(BorderFactory.createEmptyBorder(16, 18, 18, 18));
-            String head = ("What's new in v" + selected.version()).toUpperCase(Locale.ROOT);
-            card.add(Ui.label(head, theme.body(11.5f, Font.BOLD), accentText()), BorderLayout.NORTH);
-            String notes = escapeHtml(selected.notes().strip()).replace("\n", "<br>");
-            card.add(Ui.label("<html><div style='width:500px'>" + notes + "</div></html>", theme.body(13.5f, Font.PLAIN), theme.text()),
+            String head = "What's new in v" + selected.version();
+            card.add(Ui.label(head, theme.body(13f, Font.BOLD), theme.accentText(fill)), BorderLayout.NORTH);
+            card.add(Ui.paragraph(selected.notes(), 580, theme.body(14f, Font.PLAIN), theme.text()),
                     BorderLayout.CENTER);
             whatsNew.add(card, BorderLayout.CENTER);
-            whatsNew.setBorder(BorderFactory.createEmptyBorder(0, 0, 16, 0));
+            whatsNew.setBorder(BorderFactory.createEmptyBorder(0, 0, GAP, 0));
         }
         whatsNew.revalidate();
         whatsNew.repaint();
     }
 
     private void status(String text, boolean error) {
+        statusLine.setFont(Theme.covering(theme.body(14f, Font.BOLD), text));
         statusLine.setText(text);
-        statusLine.setForeground(error ? new Color(0xef4444) : theme.text());
+        statusLine.setForeground(error ? theme.readable(new Color(0xef4444), theme.chrome()) : theme.text());
     }
 
     private void onProgress(InstallProgress p) {
@@ -653,7 +632,7 @@ public final class LauncherWindow extends JFrame {
         bar.setUI(new BasicScrollBarUI() {
             @Override
             protected void configureScrollBarColors() {
-                thumbColor = theme.light() ? new Color(0, 0, 0, 40) : new Color(255, 255, 255, 40);
+                thumbColor = theme.light() ? new Color(0, 0, 0, 70) : new Color(255, 255, 255, 80);
             }
 
             @Override
@@ -698,10 +677,6 @@ public final class LauncherWindow extends JFrame {
         return String.format(Locale.ROOT, "%.2f GB", bytes / (1024.0 * 1024 * 1024));
     }
 
-    static String escapeHtml(String text) {
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-    }
-
     private static void openLink(String url) {
         if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) {
             return;
@@ -715,59 +690,87 @@ public final class LauncherWindow extends JFrame {
         }
     }
 
-    /** The banner: the website's hero art, the logo or title, the tagline and the server status. */
+    /** The logo or title, the tagline and the server status, over the large picture. */
     private final class Hero extends JPanel {
         private static final long serialVersionUID = 1L;
 
         Hero() {
+            boolean centered = "nightfall".equals(theme.key());
+            boolean arena = "arena".equals(theme.key());
+            float side = centered ? Component.CENTER_ALIGNMENT : Component.LEFT_ALIGNMENT;
             setOpaque(false);
             setLayout(new GridBagLayout());
-            setPreferredSize(new Dimension(0, 200));
-            boolean dark = Ui.darkArt(theme, background);
             JPanel box = Ui.clear(null);
             box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
+            String title = theme.heading(info.branding().title());
             if (logo != null) {
-                JLabel l = new JLabel(new ImageIcon(Images.fit(logo, 360, 90)));
-                l.setAlignmentX(Component.LEFT_ALIGNMENT);
-                box.add(l);
+                add(box, side, new JLabel(new ImageIcon(Images.fit(logo, 420, 110))));
+                box.add(Box.createVerticalStrut(8));
             } else {
-                JLabel t = Ui.label(theme.heading(info.branding().title()), theme.display(38f), dark ? Color.WHITE : theme.text());
-                t.setAlignmentX(Component.LEFT_ALIGNMENT);
-                box.add(t);
+                // The size that fits: long names get smaller, down to a point, then end in "…".
+                float size = 58f;
+                while (size > 26f && Ui.width(Theme.covering(theme.display(size), title), title) > FEED - 40) {
+                    size -= 2f;
+                }
+                JLabel name = Ui.label(title, theme.display(size), theme.text());
+                name.setMaximumSize(new Dimension(Math.min(FEED, name.getPreferredSize().width), name.getPreferredSize().height));
+                add(box, side, name);
+            }
+            if (centered) {
+                add(box, side, new Ornament());
             }
             String tagline = info.branding().tagline();
             if (tagline != null && !tagline.isBlank()) {
-                JLabel tag = Ui.label(escapeHtml(tagline), theme.body(15f, Font.PLAIN), dark ? new Color(0xd4d4d8) : theme.muted());
-                tag.setAlignmentX(Component.LEFT_ALIGNMENT);
-                tag.setBorder(BorderFactory.createEmptyBorder(6, 2, 0, 0));
-                box.add(tag);
+                JLabel tag = Ui.label(tagline, theme.body(16.5f, Font.PLAIN), theme.light() ? theme.muted() : new Color(0xe4e4e7));
+                tag.setBorder(arena ? BorderFactory.createCompoundBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0),
+                        BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 4, 0, 0, theme.accent()),
+                                BorderFactory.createEmptyBorder(3, 12, 3, 0)))
+                        : BorderFactory.createEmptyBorder(centered ? 8 : 2, 0, 0, 0));
+                tag.setMaximumSize(new Dimension(Math.min(FEED, tag.getPreferredSize().width), tag.getPreferredSize().height));
+                add(box, side, tag);
             }
             if (info.branding().showStatus() || offline) {
-                box.add(Box.createVerticalStrut(16));
-                JComponent pill = statusPill();
-                pill.setAlignmentX(Component.LEFT_ALIGNMENT);
-                box.add(pill);
+                box.add(Box.createVerticalStrut(GAP));
+                add(box, side, statusPill());
             }
             GridBagConstraints c = new GridBagConstraints();
             c.weightx = 1;
             c.weighty = 1;
-            c.anchor = GridBagConstraints.SOUTHWEST;
-            c.insets = new Insets(0, 30, 26, 30);
+            c.anchor = centered ? GridBagConstraints.CENTER : GridBagConstraints.WEST;
+            c.insets = new Insets(26, 0, 26, 0);
             add(box, c);
+            c.fill = GridBagConstraints.NONE;
+            Dimension d = new Dimension(FEED, Math.max(250, box.getPreferredSize().height + 52));
+            setPreferredSize(d);
+            setMaximumSize(d);
+        }
+
+        private void add(JPanel box, float side, JComponent c) {
+            c.setAlignmentX(side);
+            box.add(c);
+        }
+    }
+
+    /** Two fine lines and an accent diamond under Nightfall's title, as on its website. */
+    private final class Ornament extends JComponent {
+        private static final long serialVersionUID = 1L;
+
+        Ornament() {
+            Dimension d = new Dimension(230, 22);
+            setPreferredSize(d);
+            setMaximumSize(d);
         }
 
         @Override
         protected void paintComponent(Graphics g) {
             Graphics2D g2 = Ui.smooth(g);
-            int w = getWidth();
-            int h = getHeight();
-            int r = theme.radius() + 2;
-            RoundRectangle2D shape = new RoundRectangle2D.Float(0, 0, w, h, r, r);
-            g2.setClip(shape);
-            Ui.paintArt(g2, theme, background, w, h);
-            g2.setClip(null);
-            g2.setColor(theme.border());
-            g2.draw(new RoundRectangle2D.Float(0, 0, w - 1, h - 1, r, r));
+            int cx = getWidth() / 2;
+            int cy = getHeight() / 2;
+            g2.setColor(new Color(255, 255, 255, 110));
+            g2.drawLine(0, cy, cx - 16, cy);
+            g2.drawLine(cx + 16, cy, getWidth(), cy);
+            g2.setColor(theme.accent());
+            g2.fillPolygon(new int[] {cx - 6, cx, cx + 6, cx}, new int[] {cy, cy - 6, cy, cy + 6}, 4);
             g2.dispose();
         }
     }
@@ -786,9 +789,9 @@ public final class LauncherWindow extends JFrame {
             setBorder(BorderFactory.createEmptyBorder(13, 15, 15, 13));
             setAlignmentX(Component.LEFT_ALIGNMENT);
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            add(Ui.label(escapeHtml(client.name()), theme.body(14f, Font.BOLD), theme.text()), BorderLayout.NORTH);
-            detail = Ui.label("", theme.body(12f, Font.PLAIN), theme.muted());
-            tag = Ui.label("", theme.body(11f, Font.BOLD), theme.muted());
+            add(Ui.label(client.name(), theme.body(14.5f, Font.BOLD), theme.text()), BorderLayout.NORTH);
+            detail = Ui.label("", theme.body(12.5f, Font.PLAIN), theme.muted());
+            tag = Ui.label("", theme.body(12.5f, Font.BOLD), theme.muted());
             tag.setHorizontalAlignment(SwingConstants.RIGHT);
             add(detail, BorderLayout.CENTER);
             add(tag, BorderLayout.EAST);
@@ -817,20 +820,20 @@ public final class LauncherWindow extends JFrame {
         void refresh() {
             boolean on = client.equals(selected);
             setHighlighted(on);
-            setFill(on ? (theme.light() ? Theme.mix(theme.accent(), Color.WHITE, 0.9) : Theme.mix(theme.accent(), theme.surface(), 0.84))
-                    : theme.surface());
+            Color fill = on ? Theme.mix(theme.accent(), theme.surface(), 0.86) : theme.surface();
+            setFill(fill);
             String installed = updater.installedVersionId(client.id());
             String size = client.size() > 0 ? "  ·  " + LauncherWindow.size(client.size()) : "";
             detail.setText("v" + client.version() + size);
             if (installed == null) {
-                tag.setText(theme.heading("Install").toUpperCase(Locale.ROOT));
+                tag.setText("Install");
                 tag.setForeground(theme.muted());
             } else if (!offline && !installed.equals(client.versionId())) {
-                tag.setText(theme.heading("Update").toUpperCase(Locale.ROOT));
-                tag.setForeground(accentText());
+                tag.setText("Update");
+                tag.setForeground(theme.accentText(fill));
             } else {
-                tag.setText(theme.heading("Ready").toUpperCase(Locale.ROOT));
-                tag.setForeground(new Color(0x10b981));
+                tag.setText("Ready");
+                tag.setForeground(theme.readable(new Color(0x10b981), fill));
             }
         }
     }
@@ -855,7 +858,7 @@ public final class LauncherWindow extends JFrame {
             card.addMouseListener(new MouseAdapter() {
                 // Clicks inside the card don't close it.
             });
-            card.setPreferredSize(new Dimension(460, 410));
+            card.setPreferredSize(new Dimension(500, 370));
 
             JPanel head = Ui.clear(new BorderLayout());
             head.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -899,7 +902,7 @@ public final class LauncherWindow extends JFrame {
         }
 
         private JComponent section(String text) {
-            JLabel l = Ui.label(text.toUpperCase(Locale.ROOT), theme.body(11f, Font.BOLD), theme.muted());
+            JLabel l = Ui.label(text, theme.body(13f, Font.BOLD), theme.muted());
             l.setAlignmentX(Component.LEFT_ALIGNMENT);
             l.setBorder(BorderFactory.createEmptyBorder(0, 0, 10, 0));
             return l;
