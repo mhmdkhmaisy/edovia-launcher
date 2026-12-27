@@ -2,11 +2,17 @@ package com.edovia.launcher;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.sun.net.httpserver.HttpServer;
 import java.awt.Font;
-import java.awt.image.BufferedImage;
 import java.awt.FontMetrics;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class ExtrasTest {
@@ -26,6 +32,32 @@ class ExtrasTest {
         assertEquals(Extras.NONE, Extras.parse("{\"data\":{\"server\":{}}}"));
         assertEquals(Extras.NONE, Extras.parse("{\"data\":{\"news\":\"none\"}}"));
         assertEquals(Extras.NONE, Extras.parse("<html>502</html>"));
+    }
+
+    @Test
+    void anErrorIsTriedOnceMoreAndARefusalIsNot() throws IOException {
+        AtomicInteger calls = new AtomicInteger();
+        AtomicInteger first = new AtomicInteger(500);
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", exchange -> {
+            byte[] out = "{\"data\":{\"news\":[{\"url\":\"u\",\"image_url\":\"i\"}]}}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(calls.incrementAndGet() == 1 ? first.get() : 200, out.length);
+            exchange.getResponseBody().write(out);
+            exchange.close();
+        });
+        server.start();
+        LauncherConfig config = new LauncherConfig("01m9tn7kdztthj0zpnt5z3af5g", "http://127.0.0.1:" + server.getAddress().getPort(), "k", "f", null);
+        try {
+            assertEquals(Map.of("u", "i"), Extras.fetch(config, false).join().newsPictures());
+            assertEquals(2, calls.get());
+
+            calls.set(0);
+            first.set(429);
+            assertEquals(Extras.NONE, Extras.fetch(config, false).join());
+            assertEquals(1, calls.get());
+        } finally {
+            server.stop(0);
+        }
     }
 
     @Test
